@@ -2805,11 +2805,14 @@ function stockShellHtml() {
   // TAB 1: ITEMS & OVERVIEW
   if (stockTab === 'items') {
     form = `
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <button onclick="openAutoFill()" class="h-14 rounded-2xl brand-gradient-gold font-black text-sm sm:text-base shadow flex items-center justify-center gap-2 px-4">
-          <span>⚡</span><span>የሞመንትስ ካፌ ዕቃዎችን በአንድ ንክኪ ሙላ</span>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <button onclick="openAutoFill()" class="h-13 py-3 rounded-2xl brand-gradient-gold font-black text-xs sm:text-sm shadow flex items-center justify-center gap-2 px-3">
+          <span>⚡</span><span>የካፌ ዕቃዎችን በራሱ ሙላ</span>
         </button>
-        <button onclick="document.getElementById('add-item-box').open = !document.getElementById('add-item-box').open" class="h-14 rounded-2xl brand-gradient text-luka-300 font-black text-sm sm:text-base shadow flex items-center justify-center gap-2 px-4">
+        <button onclick="openQuickStockActions()" class="h-13 py-3 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs sm:text-sm shadow flex items-center justify-center gap-2 px-3">
+          <span>🛒🔄</span><span>Auto ግዢ እና ወደ ባሬስታ አውጣ</span>
+        </button>
+        <button onclick="document.getElementById('add-item-box').open = !document.getElementById('add-item-box').open" class="h-13 py-3 rounded-2xl brand-gradient text-luka-300 font-black text-xs sm:text-sm shadow flex items-center justify-center gap-2 px-3">
           <span>➕</span><span>አዲስ ዕቃ በእጅ መዝግብ</span>
         </button>
       </div>
@@ -3177,6 +3180,133 @@ function renderStockDyn() {
   const d = document.getElementById('stk-dyn');
   if (d && !(document.activeElement && d.contains(document.activeElement))) d.innerHTML = stockDynHtml();
 }
+
+// ---- Quick Auto-Fill Bulk Purchase & Issue to Station (Barista / Kitchen) ----
+function openQuickStockActions() {
+  const inv = sharedState.inventory || {};
+  const entries = Object.entries(inv);
+  if (!entries.length) {
+    showToast('⚠️ መጀመሪያ ዕቃዎችን ይመዝግቡ (⚡ የካፌ ዕቃዎችን በራሱ ሙላ)');
+    return;
+  }
+  const rows = entries.map(([id, v]) => {
+    const defBuyQty = v.min > 0 ? Math.max(1, Number((v.min * 2).toFixed(2))) : 5;
+    const defIssueQty = v.min > 0 ? Math.max(0.5, Number((v.min * 0.5).toFixed(2))) : 2;
+    return `
+      <div class="bg-white rounded-2xl p-3 border border-slate-200 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <label class="flex items-center gap-2.5 flex-1 min-w-0">
+            <input type="checkbox" class="qsa-chk w-5 h-5 accent-luka-950" data-id="${id}" checked />
+            <span class="font-extrabold text-sm text-luka-950 truncate">${escHtml(v.name)}</span>
+          </label>
+          <span class="text-[11px] font-bold text-slate-500 shrink-0">መጋዘን: ${fmtQ(v.store)} ${v.unit} · ${v.loc === 'kitchen' ? '🍳 ኪችን' : '☕ ባሬስታ'}</span>
+        </div>
+        <div class="grid grid-cols-3 gap-2 text-xs">
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 mb-0.5">🛒 ግዢ መጠን (${v.unit})</label>
+            <input id="qsa-buy-${id}" type="number" inputmode="decimal" step="any" value="${defBuyQty}" class="w-full h-10 rounded-xl px-2.5 bg-luka-50 border border-slate-200 font-bold" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 mb-0.5">💲 የ1 ${v.unit} ዋጋ</label>
+            <input id="qsa-cost-${id}" type="number" inputmode="decimal" step="any" value="${v.cost || ''}" placeholder="ዋጋ" class="w-full h-10 rounded-xl px-2.5 bg-luka-50 border border-slate-200 font-bold" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 mb-0.5">🔄 ወደ ጣቢያ ማውጫ</label>
+            <input id="qsa-iss-${id}" type="number" inputmode="decimal" step="any" value="${defIssueQty}" class="w-full h-10 rounded-xl px-2.5 bg-luka-50 border border-slate-200 font-bold" />
+          </div>
+        </div>
+      </div>`;
+  }).join('');
+
+  let modal = document.getElementById('modal-quick-stock');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'modal-quick-stock';
+    modal.className = 'hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-[105] flex items-end sm:items-center justify-center p-0 sm:p-4';
+    modal.onclick = e => { if (e.target === modal) toggleModal('modal-quick-stock', false); };
+    modal.innerHTML = `
+      <div class="bg-[#f7f4ef] rounded-t-3xl sm:rounded-3xl max-w-2xl w-full max-h-[92dvh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="brand-gradient text-white p-4 flex items-center justify-between gap-2">
+          <div>
+            <h3 class="font-extrabold text-base">⚡ ፈጣን ግዢ እና ወደ ባሬስታ/ኪችን ማውጫ</h3>
+            <p class="text-[11px] text-luka-200">የተሞሉትን ዕቃዎች በአንድ ጊዜ ወደ መጋዘን ይግዙ እና ወደ ባሬስታ/ኪችን ያውጡ</p>
+          </div>
+          <button onclick="toggleModal('modal-quick-stock', false)" class="w-9 h-9 rounded-full bg-white/10 font-bold">✕</button>
+        </div>
+        <div class="px-4 pt-3 flex flex-wrap items-center justify-between gap-2 bg-white border-b pb-3">
+          <div class="flex gap-1.5">
+            <button onclick="document.querySelectorAll('.qsa-chk').forEach(c=>c.checked=true)" class="h-9 px-3 rounded-xl bg-luka-50 border border-slate-200 text-xs font-extrabold">☑️ ሁሉንም</button>
+            <button onclick="document.querySelectorAll('.qsa-chk').forEach(c=>c.checked=false)" class="h-9 px-3 rounded-xl bg-luka-50 border border-slate-200 text-xs font-extrabold">⬜ ምንም</button>
+          </div>
+          <div class="flex items-center gap-2">
+            <label class="text-xs font-extrabold text-luka-950">የሚወጣበት ጣቢያ:</label>
+            <select id="qsa-target" class="h-9 rounded-xl px-2.5 bg-luka-50 border border-slate-200 text-xs font-extrabold">
+              <option value="auto">🎯 እንደ ዕቃው ዋና ጣቢያ (ባሬስታ/ኪችን)</option>
+              <option value="bar">☕ ሁሉንም ወደ ባሬስታ</option>
+              <option value="kitchen">🍳 ሁሉንም ወደ ኪችን</option>
+            </select>
+          </div>
+        </div>
+        <div id="qsa-body" class="p-4 overflow-y-auto flex-1 space-y-2.5"></div>
+        <div class="p-3 bg-white border-t grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button onclick="applyQuickStock(true, false)" class="h-12 rounded-2xl bg-emerald-700 text-white font-extrabold text-xs sm:text-sm">🛒 የተመረጡትን ግዢ ብቻ መዝግብ</button>
+          <button onclick="applyQuickStock(true, true)" class="h-12 rounded-2xl brand-gradient text-luka-300 font-extrabold text-xs sm:text-sm">⚡ ግዢ መዝግብ እና ወደ ባሬስታ/ኪችን አውጣ</button>
+        </div>
+      </div>`;
+    document.body.appendChild(modal);
+  }
+  document.getElementById('qsa-body').innerHTML = rows;
+  toggleModal('modal-quick-stock', true);
+}
+
+function applyQuickStock(doPurchase, doIssueToStation) {
+  const inv = sharedState.inventory || {};
+  const targetMode = document.getElementById('qsa-target')?.value || 'auto';
+  let boughtCount = 0, issuedCount = 0;
+
+  document.querySelectorAll('.qsa-chk').forEach(chk => {
+    if (!chk.checked) return;
+    const id = chk.dataset.id;
+    const v = inv[id];
+    if (!v) return;
+
+    const buyQty = Math.max(0, +(document.getElementById('qsa-buy-' + id)?.value || 0));
+    const unitPrice = Math.max(0, +(document.getElementById('qsa-cost-' + id)?.value || v.cost || 0));
+    const issueQty = Math.max(0, +(document.getElementById('qsa-iss-' + id)?.value || 0));
+
+    if (doPurchase && buyQty > 0) {
+      v.store = +(Number(v.store || 0) + buyQty).toFixed(3);
+      if (unitPrice > 0) v.cost = unitPrice;
+      const total = Math.round(buyQty * unitPrice);
+      logMove('buy', id, buyQty, { price: unitPrice, total, by: 'ካሸር (Auto)', note: '⚡ ፈጣን ግዢ' });
+      if (total > 0) {
+        sharedState.finance.expenses.push({
+          desc: `🛒 ${v.name} (${fmtQ(buyQty)} ${v.unit}) — ፈጣን ግዢ`,
+          amt: total, method: 'cash', by: 'ክምችት ግዢ', ts: Date.now(), cat: 'stock'
+        });
+      }
+      boughtCount++;
+    }
+
+    if (doIssueToStation && issueQty > 0) {
+      const dest = targetMode === 'auto' ? (v.loc === 'kitchen' ? 'kitchen' : 'bar') : targetMode;
+      const avail = Number(v.store || 0);
+      const take = Math.min(avail, issueQty);
+      if (take > 0) {
+        v.store = +(avail - take).toFixed(3);
+        v[dest] = +(Number(v[dest] || 0) + take).toFixed(3);
+        logMove(dest, id, take, { by: 'ካሸር (Auto)', note: '⚡ ፈጣን ወደ ጣቢያ ማውጫ' });
+        issuedCount++;
+      }
+    }
+  });
+
+  toggleModal('modal-quick-stock', false);
+  pushStateToFirebase();
+  renderStock(true);
+  showToast(`✅ ግዢ: ${boughtCount} ዕቃ · ወደ ጣቢያ የወጣ: ${issuedCount} ዕቃ`);
+}
+
 function renderStock(force) {
   const el = document.getElementById('stock-body'); if (!el) return;
   if (force || stockShell !== stockTab || !document.getElementById('stk-dyn')) { el.innerHTML = stockShellHtml(); stockShell = stockTab; }
