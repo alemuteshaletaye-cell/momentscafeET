@@ -105,12 +105,6 @@
     @keyframes badgePop{0%{transform:scale(1)}50%{transform:scale(1.35)}100%{transform:scale(1)}}
     .badge-pop{animation:badgePop .45s ease}
     @media (max-width:768px){button,input,select,textarea{font-size:14px}.nav-tab{padding:8px 14px;font-size:12px}}
-  
-    /* Dark Pink / Rose Accent Integration */
-    .brand-gradient-pink { background: linear-gradient(135deg, #6e233e 0%, #421224 100%); border: 1px solid rgba(244, 154, 184, 0.35); color: #ffe4ee; }
-    .pink-pill { background: rgba(158, 59, 92, 0.14); color: #7d2443; border: 1px solid rgba(158, 59, 92, 0.28); }
-    .pink-badge { background: linear-gradient(135deg, #b84269 0%, #7d2443 100%); color: #fff0f5; }
-
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -186,7 +180,7 @@
       <span>☕</span>
       <strong id="announce-text">MOMENTS CAFE & RESTAURANT — "Gather, share and savor every moment."</strong>
     </span>
-    <span class="text-luka-300 font-bold">· 0911438596</span><span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#6e233e] text-[#ffd6e5] border border-[#f49ab8]/35">🌸 Moments Pink &amp; Gold</span>
+    <span class="text-luka-300 font-bold">· 0911438596</span>
   </div>
 
   <!-- Header: cleaner logo placement -->
@@ -889,7 +883,7 @@
   </div>
 <script>
 // ==================== 1. FIREBASE LIVE SYNC ====================
-const LUKA_FIREBASE_CONFIG = { databaseURL: 'https://momentscafe-a60d2-default-rtdb.firebaseio.com/' };
+const LUKA_FIREBASE_CONFIG = { databaseURL: 'https://momentscafe-a60d2-default-rtdb.europe-west1.firebasedatabase.app/' };
 let lukaDbRef = null, isApplyingRemote = false, knownAlertIds = null;
 const toArr = (v, fb) => Array.isArray(v) ? v.filter(Boolean) : (v ? Object.values(v) : (fb || []));
 
@@ -903,9 +897,18 @@ function initFirebaseLiveSync() {
       const online = snap.val() === true;
       if (dot) dot.className = `w-2 h-2 rounded-full ${online ? 'bg-emerald-400' : 'bg-amber-400'}`;
       if (lbl) lbl.textContent = online ? 'Firebase Live' : 'Offline Cache';
+    }, err => {
+      console.warn('Connected listener err:', err);
+      if (lbl) lbl.textContent = 'Firebase Err';
     });
-    lukaDbRef.on('value', snap => onRemoteState(snap.val()));
-  } catch (err) { console.warn('Firebase init note:', err); }
+    lukaDbRef.on('value', snap => onRemoteState(snap.val()), err => {
+      console.warn('DB read err:', err);
+      if (lbl) lbl.textContent = 'Rule/Auth Err';
+    });
+  } catch (err) {
+    console.warn('Firebase init note:', err);
+    if (lbl) lbl.textContent = 'Init Err';
+  }
 }
 
 // Old data (before menu v2) keeps orders/alerts/loyalty but not old menu/stock ids
@@ -1021,11 +1024,20 @@ function pushStateToFirebase() {
   if (sharedState.alerts.length > 80) sharedState.alerts = sharedState.alerts.slice(0, 80);
   if (sharedState.stockLog && sharedState.stockLog.length > 800) sharedState.stockLog = sharedState.stockLog.slice(0, 800);
   saveLocalBackup();
-  if (!lukaDbRef || !lastWire) return;
-  const cur = toWire(sharedState), up = wireDiff(lastWire, cur);
+  if (!lukaDbRef) {
+    console.warn('Firebase ref not ready yet; saved locally');
+    return;
+  }
+  const cur = toWire(sharedState);
+  const up = lastWire ? wireDiff(lastWire, cur) : cur;
   if (wireMigrated) { ['orders', 'alerts', 'ratings', 'stockLog', 'finance', 'lastUpdated'].forEach(k => up[k] = null); wireMigrated = false; }
   lastWire = cur;
-  if (Object.keys(up).length) lukaDbRef.update(up).catch(e => console.warn('sync', e));
+  if (Object.keys(up).length) {
+    lukaDbRef.update(up).catch(e => {
+      console.warn('sync', e);
+      showToast('⚠️ Firebase ጽሁፍ ተከልክሏል — Rules ወይም ኢንተርኔት ያረጋግጡ');
+    });
+  }
 }
 
 // ==================== 2. ALERT SOUND (uploaded file, no link) ====================
@@ -1336,7 +1348,7 @@ function updateBadges() {
     barista: open.filter(o => kdsOk(o) && o.items.some(i => i.cat === 'drink' && !i.ready)).length,
     cashier: sharedState.alerts.filter(a => !a.seen).length,
     waiter: open.reduce((s, o) => s + (o.table === 'Delivery' ? 0 : o.items.filter(i => i.ready && !i.served).length), 0) + sharedState.alerts.filter(a => a.kind === 'call' && !a.seen).length,
-    stock: Object.values(sharedState.inventory).filter(v => v && v.disabled !== true && (v.store + v.bar + v.kitchen) <= v.min).length
+    stock: Object.values(sharedState.inventory).filter(v => (v.store + v.bar + v.kitchen) <= v.min).length
   };
   Object.entries(cnt).forEach(([k, n]) => {
     const el = document.getElementById(`badge-${k}`);
@@ -2680,9 +2692,8 @@ function renderProfitSimulator() {
     </div></div>`;
 }
 
-// ==================== 13. STOCK & EXPENSE — TOGGLE, REMOVE, AUTO-BOM & INLINE EDIT ====================
+// ==================== 13. STOCK & EXPENSE — CRYSTAL-CLEAR, STEP-BY-STEP ====================
 let stockTab = 'items', stockShell = '', stockPre = '', stockRange = 'today', stockQuery = '', stockEdit = '', delInvPending = '', stockCatFilter = 'all';
-let bomSubTab = 'recipe', expSubTab = 'expenses', bomEditKey = '';
 const UNITS = ['kg', 'g', 'L', 'ml', 'pcs', 'ፓኮ', 'ካርቶን', 'ጆንያ'];
 const STOCK_SUGGEST = ['ቡና (የተቆላ)', 'ወተት', 'ስኳር', 'ሻይ ቅጠል', 'ዝንጅብል', 'ማር', 'አቮካዶ', 'ማንጎ', 'ፓፓያ', 'እንጆሪ (Strawberry)', 'አናናስ', 'ሐብሐብ', 'ብርቱካን', 'ሎሚ', 'ናና (Mint)', 'ማቻ ዱቄት', 'ታፒዮካ (Bubble)', 'ጤፍ ዱቄት', 'የስንዴ ዱቄት', 'ቅቤ (ንጥር)', 'ዘይት', 'ባቄላ (ፉል)', 'እንቁላል', 'የበሬ ስጋ', 'ዶሮ ስጋ', 'ቱና', 'ዳቦ', 'አይብ (Cheese)', 'ክሬም', 'ቲማቲም', 'ሽንኩርት', 'ኪያር', 'ሰላጣ', 'ካሮት', 'ፓስታ / ስፓጌቲ', 'በርበሬ', 'የወረቀት ኩባያ', 'ሶፍት'];
 const MOVE = {
@@ -2699,17 +2710,10 @@ const INP = 'w-full h-12 rounded-xl px-3.5 bg-luka-50 border border-slate-200 fo
 const LBL = 'block text-xs font-extrabold text-luka-950 mb-1';
 const BTN = 'w-full h-12 rounded-xl brand-gradient text-luka-300 font-extrabold text-sm sm:text-base shadow hover:opacity-95 transition';
 const invTotal = v => (+v.store || 0) + (+v.bar || 0) + (+v.kitchen || 0);
-const isItemEnabled = v => v && v.disabled !== true;
 const fmtQ = n => Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 3 });
 const val = id => (document.getElementById(id)?.value || '').trim();
 
-function ensureStockFlags() {
-  sharedState.autoStockEnabled = sharedState.autoStockEnabled !== false;
-  sharedState.autoBomEnabled = sharedState.autoBomEnabled !== false;
-}
-
 function stockStatus(v) {
-  if (!isItemEnabled(v)) return ['⏸️ ጠፍቷል (OFF)', 'bg-[#5c1d35] text-[#ffd6e5]'];
   const t = invTotal(v);
   if (t <= 0) return ['⛔ አልቋል! ይግዙ', 'bg-red-600 text-white'];
   if (t <= v.min) return ['🔴 ዝቅተኛ ነው — ይግዙ', 'bg-red-100 text-red-800'];
@@ -2734,7 +2738,7 @@ function stockGo(tab, id) {
 function invOptions(sel) {
   const e = Object.entries(sharedState.inventory || {});
   if (!e.length) return '<option value="">— መጀመሪያ ዕቃ ይመዝግቡ (📦 1. ክምችት) —</option>';
-  return e.sort((a, b) => a[1].name.localeCompare(b[1].name)).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${escHtml(v.name)} ${v.disabled ? '[ጠፍቷል]' : ''} — [መጋዘን: ${fmtQ(v.store)} ${v.unit} | ጠቅላላ: ${fmtQ(invTotal(v))} ${v.unit}]</option>`).join('');
+  return e.sort((a, b) => a[1].name.localeCompare(b[1].name)).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${escHtml(v.name)} — [መጋዘን: ${fmtQ(v.store)} ${v.unit} | ጠቅላላ: ${fmtQ(invTotal(v))} ${v.unit}]</option>`).join('');
 }
 function refreshInvSelects() {
   document.querySelectorAll('select.inv-sel').forEach(s => {
@@ -2746,79 +2750,13 @@ function refreshInvSelects() {
   stockPre = '';
 }
 
-function toggleStockItemActive(id) {
-  const v = sharedState.inventory[id]; if (!v) return;
-  v.disabled = !v.disabled;
-  pushStateToFirebase(); renderStockDyn();
-  showToast(v.disabled ? `⏸️ "${v.name}" ጠፍቷል (ከአውቶ ቅናሽ ታቅቧል)` : `▶️ "${v.name}" በርቷል`);
-}
-
-function toggleAllAutoStock() {
-  ensureStockFlags();
-  sharedState.autoStockEnabled = !sharedState.autoStockEnabled;
-  Object.values(sharedState.inventory || {}).forEach(v => {
-    if (v && v.autoFilled) v.disabled = !sharedState.autoStockEnabled;
-  });
-  pushStateToFirebase(); renderStock(true);
-  showToast(sharedState.autoStockEnabled ? '▶️ በአንድ ንክኪ የተሞሉ ዕቃዎች በርተዋል' : '⏸️ በአንድ ንክኪ የተሞሉ ዕቃዎች ጠፍተዋል');
-}
-
-let removeAutoStockConfirm = false;
-function removeAutoFilledStock() {
-  const entries = Object.entries(sharedState.inventory || {}).filter(([, v]) => v && v.autoFilled);
-  if (!entries.length) { showToast('ℹ️ በአንድ ንክኪ የተሞላ ዕቃ የለም'); return; }
-  if (!removeAutoStockConfirm) {
-    removeAutoStockConfirm = true;
-    renderStockDyn();
-    setTimeout(() => { removeAutoStockConfirm = false; renderStockDyn(); }, 5000);
-    showToast('⚠️ የተሞሉትን ዕቃዎች ለማንሳት ቁልፉን እንደገና ይንኩ');
-    return;
-  }
-  removeAutoStockConfirm = false;
-  let removed = 0;
-  entries.forEach(([id]) => {
-    delete sharedState.inventory[id];
-    Object.values(sharedState.recipes || {}).forEach(r => { if (r) delete r[id]; });
-    removed++;
-  });
-  pushStateToFirebase(); renderStock(true);
-  showToast(`🗑️ ${removed} በአንድ ንክኪ የተሞሉ ዕቃዎች ተነስተዋል`);
-}
-
-function toggleAllAutoBom() {
-  ensureStockFlags();
-  sharedState.autoBomEnabled = !sharedState.autoBomEnabled;
-  pushStateToFirebase(); renderStock(true);
-  showToast(sharedState.autoBomEnabled ? '▶️ የአውቶ አሰራር (BOM) ቅናሽ በርቷል' : '⏸️ የአውቶ አሰራር (BOM) ቅናሽ ጠፍቷል');
-}
-let removeAutoBomConfirm = false;
-function removeAutoFilledBom() {
-  if (!removeAutoBomConfirm) {
-    removeAutoBomConfirm = true;
-    renderStockDyn();
-    setTimeout(() => { removeAutoBomConfirm = false; renderStockDyn(); }, 5000);
-    showToast('⚠️ በአውቶ የተሞሉ አሰራሮችን ለማንሳት እንደገና ይንኩ');
-    return;
-  }
-  removeAutoBomConfirm = false;
-  let cnt = 0;
-  Object.keys(sharedState.recipes || {}).forEach(mid => {
-    if (sharedState.recipes[mid] && Object.keys(sharedState.recipes[mid]).length) {
-      delete sharedState.recipes[mid];
-      cnt++;
-    }
-  });
-  pushStateToFirebase(); renderStock(true);
-  showToast(`🗑️ የ${cnt} ምርቶች አሰራር ተነስቷል`);
-}
-
 function stockShellHtml() {
-  ensureStockFlags();
+  // 5 Clear, Plain-Amharic Action Tabs (instead of 7 confusing technical tabs)
   const tabs = [
-    ['items', '📦', '1. ያለን ክምችት', 'ዕቃዎች & ማብራት/ማጥፋት'],
+    ['items', '📦', '1. ያለን ክምችት', 'ጠቅላላ ዕቃዎች'],
     ['buy',   '🛒', '2. ግዢ መዝግብ', 'ወደ መጋዘን ገቢ'],
     ['issue', '🔄', '3. ዕቃ አውጣ/ቀንስ', 'ወደ ኪችን/ባሬስታ'],
-    ['bom',   '🧪', '4. አሰራር እና ፍጆታ', 'አውቶ ሙላ/አንሳ/Edit'],
+    ['bom',   '🧪', '4. አሰራር እና ፍጆታ', 'በሽያጭ የሚቀነስ'],
     ['exp',   '📋', '5. ወጪ እና ታሪክ', 'ወጪና እንቅስቃሴ']
   ];
   const bar = `
@@ -2850,43 +2788,28 @@ function stockShellHtml() {
       ${body}
     </div>`;
 
+  // Simple 3-Step Visual Workflow Guide at top
   const guideBanner = `
-    <div class="bg-white rounded-2xl p-3.5 border border-[#b84269]/30 shadow-sm flex flex-wrap items-center justify-between gap-2 text-xs">
+    <div class="bg-white rounded-2xl p-3.5 border border-luka-300/40 shadow-sm flex flex-wrap items-center justify-between gap-2 text-xs">
       <div class="flex flex-wrap items-center gap-2 font-bold text-luka-950">
-        <span class="pink-pill px-2.5 py-1 rounded-lg">🌸 የክምችት &amp; ወጪ ሂደት</span>
-        <span class="bg-luka-50 px-2.5 py-1 rounded-lg">1️⃣ <b>ዕቃ መዝግብ / በአንድ ንክኪ ሙላ</b></span>
-        <span class="text-[#9e3b5c] font-black">→</span>
-        <span class="bg-luka-50 px-2.5 py-1 rounded-lg">2️⃣ <b>ግዢ → 🏬 መጋዘን (+ወጪ)</b></span>
-        <span class="text-[#9e3b5c] font-black">→</span>
-        <span class="bg-luka-50 px-2.5 py-1 rounded-lg">3️⃣ <b>ወደ ኪችን/ባሬስታ &amp; አሰራር (BOM)</b></span>
+        <span class="bg-luka-50 px-2.5 py-1 rounded-lg">1️⃣ <b>📦 ዕቃ መዝግብ</b></span>
+        <span class="text-luka-500">→</span>
+        <span class="bg-luka-50 px-2.5 py-1 rounded-lg">2️⃣ <b>🛒 ግዢ ሲገባ ወደ 🏬 መጋዘን ይገባል</b></span>
+        <span class="text-luka-500">→</span>
+        <span class="bg-luka-50 px-2.5 py-1 rounded-lg">3️⃣ <b>🔄 ወደ 🍳 ኪችን / ☕ ባሬስታ ሲወጣ ይቀነሳል</b></span>
       </div>
     </div>`;
 
   let form = '';
 
+  // TAB 1: ITEMS & OVERVIEW
   if (stockTab === 'items') {
-    const autoCount = Object.values(sharedState.inventory || {}).filter(v => v && v.autoFilled).length;
     form = `
-      <div class="bg-white rounded-3xl p-4 shadow-sm border border-[#b84269]/25 space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h4 class="text-sm font-black text-luka-950">⚡ የአውቶ ዕቃ መቆጣጠሪያ (${autoCount} ዕቃዎች)</h4>
-            <p class="text-[11px] text-slate-600">በአንድ ንክኪ የተሞሉትን ዕቃዎች መሙላት፣ ማብራት/ማጥፋት (ON/OFF) ወይም ማንሳት ይችላሉ</p>
-          </div>
-          <span class="pink-badge text-[10px] font-black px-2.5 py-1 rounded-full">${sharedState.autoStockEnabled ? '● AUTO ON' : '○ AUTO OFF'}</span>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <button onclick="openAutoFill()" class="h-12 rounded-xl brand-gradient-gold font-black text-xs sm:text-sm shadow flex items-center justify-center gap-1.5 px-3">
-            <span>⚡</span><span>በአንድ ንክኪ ሙላ</span>
-          </button>
-          <button onclick="toggleAllAutoStock()" class="h-12 rounded-xl ${sharedState.autoStockEnabled ? 'brand-gradient-pink' : 'bg-emerald-700 text-white'} font-black text-xs sm:text-sm shadow flex items-center justify-center gap-1.5 px-3">
-            <span>${sharedState.autoStockEnabled ? '⏸️ የተሞሉትን አጥፋ (OFF)' : '▶️ የተሞሉትን አብራ (ON)'}</span>
-          </button>
-          <button onclick="removeAutoFilledStock()" class="h-12 rounded-xl ${removeAutoStockConfirm ? 'bg-red-600 text-white' : 'bg-red-50 hover:bg-red-100 text-red-700 border border-red-200'} font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 px-3">
-            <span>${removeAutoStockConfirm ? '⚠️ እርግጠኛ ነዎት? አንሳ' : '🗑️ የተሞሉትን አንሳ'}</span>
-          </button>
-        </div>
-        <button onclick="document.getElementById('add-item-box').open = !document.getElementById('add-item-box').open" class="w-full h-11 rounded-xl brand-gradient text-luka-300 font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1.5">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button onclick="openAutoFill()" class="h-14 rounded-2xl brand-gradient-gold font-black text-sm sm:text-base shadow flex items-center justify-center gap-2 px-4">
+          <span>⚡</span><span>የሞመንትስ ካፌ ዕቃዎችን በአንድ ንክኪ ሙላ</span>
+        </button>
+        <button onclick="document.getElementById('add-item-box').open = !document.getElementById('add-item-box').open" class="h-14 rounded-2xl brand-gradient text-luka-300 font-black text-sm sm:text-base shadow flex items-center justify-center gap-2 px-4">
           <span>➕</span><span>አዲስ ዕቃ በእጅ መዝግብ</span>
         </button>
       </div>
@@ -2937,46 +2860,101 @@ function stockShellHtml() {
         <div class="flex gap-1.5 overflow-x-auto no-scrollbar">
           <button onclick="stockCatFilter='all';renderStock(true)" class="px-3.5 h-11 rounded-xl text-xs font-extrabold whitespace-nowrap ${stockCatFilter==='all'?'bg-luka-950 text-luka-300':'bg-white border border-slate-200'}">ሁሉም</button>
           <button onclick="stockCatFilter='low';renderStock(true)" class="px-3.5 h-11 rounded-xl text-xs font-extrabold whitespace-nowrap ${stockCatFilter==='low'?'bg-red-600 text-white':'bg-white border border-slate-200 text-red-700'}">🔴 ያለቁ / ዝቅተኛ</button>
-          <button onclick="stockCatFilter='off';renderStock(true)" class="px-3.5 h-11 rounded-xl text-xs font-extrabold whitespace-nowrap ${stockCatFilter==='off'?'brand-gradient-pink':'bg-white border border-[#b84269]/30 text-[#7d2443]'}">⏸️ የጠፉ (OFF)</button>
           <button onclick="stockCatFilter='bar';renderStock(true)" class="px-3.5 h-11 rounded-xl text-xs font-extrabold whitespace-nowrap ${stockCatFilter==='bar'?'bg-luka-950 text-luka-300':'bg-white border border-slate-200'}">☕ ባሬስታ</button>
           <button onclick="stockCatFilter='kitchen';renderStock(true)" class="px-3.5 h-11 rounded-xl text-xs font-extrabold whitespace-nowrap ${stockCatFilter==='kitchen'?'bg-luka-950 text-luka-300':'bg-white border border-slate-200'}">🍳 ኪችን</button>
         </div>
       </div>`;
   }
 
+  // TAB 2: PURCHASE (ግዢ መመዝገቢያ)
   if (stockTab === 'buy') {
     form = card(
       '🛒 አዲስ ግዢ መመዝገቢያ (Purchase Entry)',
       'ዕቃ ሲገዙ እዚህ ይመዝግቡ። የተገዛው መጠን በቀጥታ ወደ 🏬 ዋና መጋዘን ይጨመራል፣ የከፈሉት ብርም በወጪ መዝገብ ላይ በራሱ ይመዘገባል።',
       `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div class="sm:col-span-2"><label class="${LBL}">የተገዛው ዕቃ *</label><select id="buy-item" class="inv-sel ${INP}" onchange="stkPrefill()"></select></div>
-        <div><label class="${LBL}">የተገዛ መጠን (Quantity) *</label><input id="buy-qty" type="number" inputmode="decimal" placeholder="ለምሳሌ፡ 10" oninput="stkTotal()" class="${INP}" /></div>
-        <div><label class="${LBL}">የ1 መለኪያ ዋጋ (ETB) *</label><input id="buy-price" type="number" inputmode="decimal" placeholder="ለምሳሌ፡ 850" oninput="stkTotal()" class="${INP}" /></div>
-        <div class="sm:col-span-2 bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-3 flex justify-between items-center font-black text-emerald-950"><span>💰 ጠቅላላ የግዢ ሂሳብ:</span><span id="buy-total" class="text-lg">0 ETB</span></div>
-        <div><label class="${LBL}">አቅራቢ / ሱቅ (አማራጭ)</label><input id="buy-sup" placeholder="ለምሳሌ፡ መርካቶ / ሾላ" class="${INP}" /></div>
-        <div><label class="${LBL}">ክፍያ የተፈጸመው በ</label><select id="buy-method" class="${INP}"><option value="cash">💵 ከካሽ መሳቢያ (Cash)</option><option value="bank">🏦 በባንክ / ቴሌብር</option><option value="credit">📝 በዱቤ (Credit)</option></select></div>
-        <div class="sm:col-span-2"><label class="${LBL}">ተጨማሪ ማስታወሻ (አማራጭ)</label><input id="buy-note" placeholder="ማስታወሻ ካለ..." class="${INP}" /></div>
+        <div class="sm:col-span-2">
+          <label class="${LBL}">የተገዛው ዕቃ *</label>
+          <select id="buy-item" class="inv-sel ${INP}" onchange="stkPrefill()"></select>
+        </div>
+        <div>
+          <label class="${LBL}">የተገዛ መጠን (Quantity) *</label>
+          <input id="buy-qty" type="number" inputmode="decimal" placeholder="ለምሳሌ፡ 10" oninput="stkTotal()" class="${INP}" />
+        </div>
+        <div>
+          <label class="${LBL}">የ1 መለኪያ ዋጋ (ETB) *</label>
+          <input id="buy-price" type="number" inputmode="decimal" placeholder="ለምሳሌ፡ 850" oninput="stkTotal()" class="${INP}" />
+        </div>
+        <div class="sm:col-span-2 bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-3 flex justify-between items-center font-black text-emerald-950">
+          <span>💰 ጠቅላላ የግዢ ሂሳብ:</span>
+          <span id="buy-total" class="text-lg">0 ETB</span>
+        </div>
+        <div>
+          <label class="${LBL}">አቅራቢ / ሱቅ (አማራጭ)</label>
+          <input id="buy-sup" placeholder="ለምሳሌ፡ መርካቶ / ሾላ" class="${INP}" />
+        </div>
+        <div>
+          <label class="${LBL}">ክፍያ የተፈጸመው በ</label>
+          <select id="buy-method" class="${INP}">
+            <option value="cash">💵 ከካሽ መሳቢያ (Cash)</option>
+            <option value="bank">🏦 በባንክ / ቴሌብር</option>
+            <option value="credit">📝 በዱቤ (Credit)</option>
+          </select>
+        </div>
+        <div class="sm:col-span-2">
+          <label class="${LBL}">ተጨማሪ ማስታወሻ (አማራጭ)</label>
+          <input id="buy-note" placeholder="ማስታወሻ ካለ..." class="${INP}" />
+        </div>
         <button onclick="doBuy()" class="sm:col-span-2 ${BTN}">🛒 ግዢውን አረጋግጥና ወደ መጋዘን አስገባ</button>
       </div>`
     );
   }
 
+  // TAB 3: ISSUE / TRANSFER / WASTE / ADJUST (ዕቃ ማውጣት እና ማስተካከል)
   if (stockTab === 'issue') {
     form = card(
       '🔄 ዕቃ ማውጣት፣ መመለስ እና ማስተካከል',
       'ከመጋዘን ወደ ባሬስታ ወይም ኪችን ለማውጣት፣ የተበላሸ ለመቀነስ ወይም ቆጠራ ለማስተካከል ተግባሩን ይምረጡ።',
       `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div class="sm:col-span-2"><label class="${LBL}">1. ምን ማድረግ ይፈልጋሉ? *</label><select id="iss-type" onchange="stkIssueUi()" class="${INP}"><option value="bar">☕ ከመጋዘን → ወደ ባሬስታ አውጣ</option><option value="kitchen">🍳 ከመጋዘን → ወደ ኪችን አውጣ</option><option value="return">↩️ ከባሬስታ/ኪችን → ወደ መጋዘን መልስ</option><option value="waste">🗑️ ብክነት / የተበላሸ ዕቃ ቀንስ</option><option value="adjust">🧮 የእጅ ቆጠራ ማስተካከያ (Stock Count)</option></select></div>
-        <div class="sm:col-span-2"><label class="${LBL}">2. ዕቃ ይምረጡ *</label><select id="iss-item" class="inv-sel ${INP}" onchange="renderStockDyn()"></select></div>
-        <div id="iss-from-wrap" class="sm:col-span-2 hidden"><label class="${LBL}">የትኛው ቦታ ላይ ያለውን?</label><select id="iss-from" onchange="renderStockDyn()" class="${INP}"><option value="store">🏬 ዋና መጋዘን</option><option value="bar">☕ ባሬስታ</option><option value="kitchen">🍳 ኪችን</option></select></div>
-        <div><label id="iss-qty-lbl" class="${LBL}">3. የሚወጣው መጠን *</label><input id="iss-qty" type="number" inputmode="decimal" placeholder="መጠን ያስገቡ" class="${INP}" /></div>
-        <div><label class="${LBL}">የተረከበው / የመዘገበው ሰው</label><input id="iss-by" placeholder="የሰራተኛ ስም" class="${INP}" /></div>
-        <div class="sm:col-span-2"><label class="${LBL}">ምክንያት / ማስታወሻ</label><input id="iss-note" placeholder="ለምሳሌ፡ ለጠዋት ፈረቃ..." class="${INP}" /></div>
+        <div class="sm:col-span-2">
+          <label class="${LBL}">1. ምን ማድረግ ይፈልጋሉ? *</label>
+          <select id="iss-type" onchange="stkIssueUi()" class="${INP}">
+            <option value="bar">☕ ከመጋዘን → ወደ ባሬስታ አውጣ</option>
+            <option value="kitchen">🍳 ከመጋዘን → ወደ ኪችን አውጣ</option>
+            <option value="return">↩️ ከባሬስታ/ኪችን → ወደ መጋዘን መልስ</option>
+            <option value="waste">🗑️ ብክነት / የተበላሸ ዕቃ ቀንስ</option>
+            <option value="adjust">🧮 የእጅ ቆጠራ ማስተካከያ (Stock Count)</option>
+          </select>
+        </div>
+        <div class="sm:col-span-2">
+          <label class="${LBL}">2. ዕቃ ይምረጡ *</label>
+          <select id="iss-item" class="inv-sel ${INP}" onchange="renderStockDyn()"></select>
+        </div>
+        <div id="iss-from-wrap" class="sm:col-span-2 hidden">
+          <label class="${LBL}">የትኛው ቦታ ላይ ያለውን?</label>
+          <select id="iss-from" onchange="renderStockDyn()" class="${INP}">
+            <option value="store">🏬 ዋና መጋዘን</option>
+            <option value="bar">☕ ባሬስታ</option>
+            <option value="kitchen">🍳 ኪችን</option>
+          </select>
+        </div>
+        <div>
+          <label id="iss-qty-lbl" class="${LBL}">3. የሚወጣው መጠን *</label>
+          <input id="iss-qty" type="number" inputmode="decimal" placeholder="መጠን ያስገቡ" class="${INP}" />
+        </div>
+        <div>
+          <label class="${LBL}">የተረከበው / የመዘገበው ሰው</label>
+          <input id="iss-by" placeholder="የሰራተኛ ስም" class="${INP}" />
+        </div>
+        <div class="sm:col-span-2">
+          <label class="${LBL}">ምክንያት / ማስታወሻ</label>
+          <input id="iss-note" placeholder="ለምሳሌ፡ ለጠዋት ፈረቃ..." class="${INP}" />
+        </div>
         <button onclick="doIssue()" class="sm:col-span-2 ${BTN}">✅ መዝግብ</button>
       </div>`
     );
   }
 
+  // TAB 4: BOM & CONSUMPTION (አሰራር እና በሽያጭ የተፈጀ)
   if (stockTab === 'bom') {
     form = `
       <div class="bg-white rounded-2xl p-1.5 shadow-sm border border-slate-200/70 grid grid-cols-2 gap-1.5">
@@ -2984,25 +2962,15 @@ function stockShellHtml() {
         <button onclick="bomSubTab='usage';renderStock(true)" class="py-2.5 rounded-xl text-xs sm:text-sm font-black ${bomSubTab==='usage'?'bg-luka-950 text-luka-300':'text-slate-700'}">📉 በሽያጭ የተፈጀ (Consumption)</button>
       </div>
       ${bomSubTab === 'recipe' ? card(
-        '🧪 የምርት አሰራር — አውቶ ሙላ/አንሳ፣ አብራ/አጥፋ እና መጠን Edit አድርግ',
-        'አንድ ምርት ሲዘጋጅ የሚፈጀውን ማቴሪያል መጠን በአውቶ መሙላት፣ ማብራት/ማጥፋት፣ ማንሳት ወይም ✏️ በመንካት መጠኑን በራስዎ ማስተካከል (Edit) ይችላሉ።',
-        `<div class="space-y-3">
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <button onclick="autoFillRecipes(false)" class="h-12 rounded-xl brand-gradient-gold font-black text-xs sm:text-sm shadow">⚡ አውቶ ሙላ (All BOM)</button>
-            <button onclick="toggleAllAutoBom()" class="h-12 rounded-xl ${sharedState.autoBomEnabled ? 'brand-gradient-pink' : 'bg-emerald-700 text-white'} font-black text-xs sm:text-sm shadow">
-              ${sharedState.autoBomEnabled ? '⏸️ አውቶ አጥፋ (OFF)' : '▶️ አውቶ አብራ (ON)'}
-            </button>
-            <button onclick="removeAutoFilledBom()" class="h-12 rounded-xl ${removeAutoBomConfirm ? 'bg-red-600 text-white' : 'bg-red-50 hover:bg-red-100 text-red-700 border border-red-200'} font-black text-xs sm:text-sm">
-              ${removeAutoBomConfirm ? '⚠️ እርግጠኛ? አንሳ' : '🗑️ አውቶ አሰራር አንሳ'}
-            </button>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t">
-            <div class="sm:col-span-2"><label class="${LBL}">1. ምግብ ወይም መጠጥ ይምረጡ</label><select id="bom-item" onchange="bomSel=this.value;bomEditKey='';renderStockDyn()" class="${INP}">${sharedState.menu.map(m => `<option value="${m.id}" ${m.id === bomSel ? 'selected' : ''}>${escHtml(m.am)} (${m.price} ETB)</option>`).join('')}</select></div>
-            <div class="sm:col-span-2"><label class="${LBL}">2. የሚያስፈልገው ማቴሪያል / ጥሬ ዕቃ</label><select id="bom-ing" class="inv-sel ${INP}"></select></div>
-            <div><label class="${LBL}">3. ለ1 ጊዜ የሚፈጀው መጠን *</label><input id="bom-qty" type="number" inputmode="decimal" step="any" placeholder="ለምሳሌ፡ 18 (g) ወይም 150 (ml)" class="${INP}" /></div>
-            <div><label class="${LBL}">መለኪያ</label><select id="bom-scale" class="${INP}"><option value="0.001">ግራም (g) / ሚሊ ሊትር (ml)</option><option value="1">ኪሎ (kg) / ሊትር (L) / ፍሬ (pcs)</option></select></div>
-            <button onclick="saveBom()" class="sm:col-span-2 ${BTN}">💾 ወደ አሰራሩ ጨምር / አዘምን</button>
-          </div>
+        '🧪 የምርት አሰራር (አንድ ሲኒ/ሳህን ምን ያህል ጥሬ ዕቃ ይፈጃል?)',
+        'አሰራሩ አንዴ ከተሞላ፣ ባሬስታ ወይም ኪችን ትዕዛዝ "Ready" ሲሉ ክምችቱ በራሱ ይቀንሳል፤ የእያንዳንዱ ምግብ/መጠጥ ትርፍም ይሰላል።',
+        `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button onclick="autoFillRecipes(false)" class="sm:col-span-2 h-13 py-3 rounded-2xl brand-gradient-gold font-black text-sm shadow">⚡ ለሁሉም የሞመንትስ ምግቦችና መጠጦች አሰራር በራሱ ሙላ</button>
+          <div class="sm:col-span-2"><label class="${LBL}">ምግብ ወይም መጠጥ ይምረጡ</label><select id="bom-item" onchange="bomSel=this.value;renderStockDyn()" class="${INP}">${sharedState.menu.map(m => `<option value="${m.id}" ${m.id === bomSel ? 'selected' : ''}>${escHtml(m.am)} (${m.price} ETB)</option>`).join('')}</select></div>
+          <div class="sm:col-span-2"><label class="${LBL}">የሚያስፈልገው ጥሬ ዕቃ</label><select id="bom-ing" class="inv-sel ${INP}"></select></div>
+          <div><label class="${LBL}">ለ1 ጊዜ የሚፈጀው መጠን *</label><input id="bom-qty" type="number" inputmode="decimal" step="any" placeholder="ለምሳሌ፡ 18 (ግራም) ወይም 150 (ml)" class="${INP}" /></div>
+          <div><label class="${LBL}">መለኪያ</label><select id="bom-scale" class="${INP}"><option value="0.001">ግራም (g) / ሚሊ ሊትር (ml)</option><option value="1">ኪሎ (kg) / ሊትር (L) / ፍሬ (pcs)</option></select></div>
+          <button onclick="saveBom()" class="sm:col-span-2 ${BTN}">💾 ወደ አሰራሩ ጨምር</button>
         </div>`
       ) : `<div class="flex flex-wrap items-center justify-between gap-2 bg-white p-4 rounded-2xl shadow-sm">
             <div><h3 class="text-base font-black text-luka-950">📉 በሽያጭ የተፈጀ ክምችት</h3><p class="text-xs text-slate-500">የቀረው ክምችት ስንት ቀን እንደሚያደርስ ያሳያል</p></div>
@@ -3010,6 +2978,7 @@ function stockShellHtml() {
           </div>`}`;
   }
 
+  // TAB 5: EXPENSES & MOVEMENT LOG (ወጪ እና እንቅስቃሴ)
   if (stockTab === 'exp') {
     form = `
       <div class="bg-white rounded-2xl p-1.5 shadow-sm border border-slate-200/70 grid grid-cols-2 gap-1.5">
@@ -3034,19 +3003,20 @@ function stockShellHtml() {
   return `<div id="stk-summary" class="grid grid-cols-2 lg:grid-cols-4 gap-2.5"></div>${guideBanner}${bar}<div class="space-y-4">${form}<div id="stk-dyn" class="space-y-3"></div></div>`;
 }
 
+let bomSubTab = 'recipe';
+let expSubTab = 'expenses';
+
 function stockSummaryHtml() {
-  ensureStockFlags();
   const inv = Object.values(sharedState.inventory || {});
   const value = inv.reduce((s, v) => s + invTotal(v) * (+v.cost || 0), 0);
-  const low = inv.filter(v => isItemEnabled(v) && invTotal(v) <= v.min).length;
-  const offCount = inv.filter(v => !isItemEnabled(v)).length;
+  const low = inv.filter(v => invTotal(v) <= v.min).length;
   const tk = todayKey(), log = (sharedState.stockLog || []).filter(x => dayKey(x.ts) === tk);
   const buys = log.filter(x => x.type === 'buy').reduce((s, x) => s + (+x.total || 0), 0);
   const box = (e, l, v, sub, c = 'text-luka-950') => `<div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200/70"><p class="text-[11px] font-extrabold text-slate-500">${e} ${l}</p><p class="text-lg sm:text-xl font-black mt-0.5 ${c}">${v}</p><p class="text-[10px] text-slate-400 font-bold">${sub}</p></div>`;
-  return box('💰', 'ጠቅላላ የክምችት ዋጋ', `${Math.round(value).toLocaleString()} ETB`, `${inv.length} ዕቃዎች · ${offCount} ጠፍቷል`)
+  return box('💰', 'ጠቅላላ የክምችት ዋጋ', `${Math.round(value).toLocaleString()} ETB`, `${inv.length} ዓይነት ዕቃዎች`)
     + box('⚠️', 'ማለቅ ላይ ያሉ ዕቃዎች', `${low} ዕቃ`, low ? 'አሁኑኑ መግዛት ያስፈልጋል' : 'ሁሉም በቂ ናቸው', low ? 'text-red-600' : 'text-emerald-700')
     + box('🛒', 'የዛሬ ግዢ ወጪ', `${Math.round(buys).toLocaleString()} ETB`, 'ዛሬ ወደ መጋዘን የገባ')
-    + box('🔄', 'የዛሬ እንቅስቃሴ', `${log.length}`, `BOM: ${sharedState.autoBomEnabled ? 'ON' : 'OFF'}`);
+    + box('🔄', 'የዛሬ እንቅስቃሴ', `${log.length}`, 'ገቢ፣ ወጪ እና ማስተካከያ');
 }
 
 function moveRow(x) {
@@ -3068,30 +3038,29 @@ function moveRow(x) {
 function stockDynHtml() {
   const inv = sharedState.inventory || {};
 
+  // TAB 1: ITEMS
   if (stockTab === 'items') {
     const q = stockQuery.trim().toLowerCase();
     const list = Object.entries(inv)
       .filter(([, v]) => !q || v.name.toLowerCase().includes(q))
       .filter(([, v]) => {
-        if (stockCatFilter === 'low') return isItemEnabled(v) && invTotal(v) <= v.min;
-        if (stockCatFilter === 'off') return !isItemEnabled(v);
+        if (stockCatFilter === 'low') return invTotal(v) <= v.min;
         if (stockCatFilter === 'bar') return v.loc === 'bar';
         if (stockCatFilter === 'kitchen') return v.loc === 'kitchen';
         return true;
       })
-      .sort((a, b) => (isItemEnabled(a[1]) && invTotal(a[1]) <= a[1].min ? -1 : 0) - (isItemEnabled(b[1]) && invTotal(b[1]) <= b[1].min ? -1 : 0) || a[1].name.localeCompare(b[1].name));
+      .sort((a, b) => (invTotal(a[1]) <= a[1].min ? -1 : 0) - (invTotal(b[1]) <= b[1].min ? -1 : 0) || a[1].name.localeCompare(b[1].name));
 
     if (!Object.keys(inv).length) {
       return `<div class="bg-white rounded-3xl p-8 text-center space-y-3 shadow-sm border border-slate-200/70">
         <p class="text-5xl">📦</p>
         <h4 class="text-lg font-black text-luka-950">ክምችትዎ ገና ባዶ ነው</h4>
-        <p class="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">ከላይ ያለውን <b>"⚡ በአንድ ንክኪ ሙላ"</b> ቁልፍ ሲነኩ የሞመንትስ ካፌ ዕቃዎችን በአንዴ ይመዘግባል፤ በኋላም ማብራት/ማጥፋት ወይም ማንሳት ይችላሉ።</p>
+        <p class="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">ከላይ ያለውን <b>"⚡ የሞመንትስ ካፌ ዕቃዎችን በአንድ ንክኪ ሙላ"</b> ቁልፍ ሲነኩ ቡና፣ ወተት፣ ስኳር፣ ፍራፍሬዎች፣ ዱቄት፣ እንቁላልና ሌሎች 32 ዕቃዎችን በአንዴ ይመዘግብልዎታል።</p>
       </div>`;
     }
 
     return `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">${list.map(([id, v]) => {
       const [lbl, cls] = stockStatus(v);
-      const on = isItemEnabled(v);
       if (stockEdit === id) {
         return `<div class="bg-white rounded-2xl p-4 shadow-sm border-2 border-luka-300 space-y-2.5">
           <p class="font-black text-sm text-luka-950">✏️ ዕቃ ማስተካከያ</p>
@@ -3116,13 +3085,10 @@ function stockDynHtml() {
           <p class="text-base sm:text-lg font-black leading-tight mt-0.5">${fmtQ(n)}</p>
           <p class="text-[10px] ${hi ? 'text-luka-200' : 'text-slate-500'}">${v.unit}</p>
         </div>`;
-      return `<div class="bg-white rounded-2xl p-4 shadow-sm border ${!on ? 'border-[#b84269]/40 opacity-80' : (invTotal(v) <= v.min ? 'border-red-300 ring-1 ring-red-200' : 'border-slate-200/70')}">
+      return `<div class="bg-white rounded-2xl p-4 shadow-sm border ${invTotal(v) <= v.min ? 'border-red-300 ring-1 ring-red-200' : 'border-slate-200/70'}">
         <div class="flex justify-between items-start gap-2">
           <div class="min-w-0">
-            <div class="flex items-center gap-1.5 flex-wrap">
-              <p class="font-black text-base text-luka-950 truncate">${escHtml(v.name)}</p>
-              ${v.autoFilled ? '<span class="pink-pill text-[9px] font-black px-1.5 py-0.5 rounded">AUTO</span>' : ''}
-            </div>
+            <p class="font-black text-base text-luka-950 truncate">${escHtml(v.name)}</p>
             <p class="text-[11px] font-semibold text-slate-500">${v.loc === 'kitchen' ? '🍳 ኪችን' : '☕ ባሬስታ'} · ${v.cost ? `${v.cost} ETB/${v.unit}` : 'ዋጋ አልተሞላም'} · ገደብ: ${fmtQ(v.min)} ${v.unit}</p>
           </div>
           <span class="shrink-0 px-2.5 py-1 rounded-lg text-[10px] font-black ${cls}">${lbl}</span>
@@ -3133,22 +3099,23 @@ function stockDynHtml() {
           ${cell('🍳 ኪችን', v.kitchen)}
           ${cell('Σ ጠቅላላ', invTotal(v), true)}
         </div>
-        <div class="grid grid-cols-5 gap-1 mt-3">
-          <button onclick="stockGo('buy','${id}')" class="h-10 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-[11px]">🛒 ግዢ</button>
-          <button onclick="stockGo('issue','${id}')" class="h-10 rounded-xl brand-gradient text-luka-300 font-extrabold text-[11px]">🔄 አውጣ</button>
-          <button onclick="toggleStockItemActive('${id}')" class="h-10 rounded-xl ${on ? 'brand-gradient-pink' : 'bg-emerald-100 text-emerald-900 border border-emerald-300'} font-extrabold text-[11px]">${on ? '⏸️ አጥፋ' : '▶️ አብራ'}</button>
-          <button onclick="stockEdit='${id}';renderStockDyn()" class="h-10 rounded-xl bg-luka-50 border border-slate-200 font-extrabold text-[11px]">✏️ Edit</button>
-          <button onclick="deleteInvItem('${id}')" class="h-10 rounded-xl font-extrabold text-[11px] ${delInvPending === id ? 'bg-red-600 text-white' : 'bg-white border border-red-200 text-red-600'}">${delInvPending === id ? '⚠️' : '🗑️'}</button>
+        <div class="grid grid-cols-4 gap-1.5 mt-3">
+          <button onclick="stockGo('buy','${id}')" class="h-11 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs">🛒 ግዢ</button>
+          <button onclick="stockGo('issue','${id}')" class="h-11 rounded-xl brand-gradient text-luka-300 font-extrabold text-xs">🔄 አውጣ</button>
+          <button onclick="stockEdit='${id}';renderStockDyn()" class="h-11 rounded-xl bg-luka-50 border border-slate-200 font-extrabold text-xs">✏️ አስተካክል</button>
+          <button onclick="deleteInvItem('${id}')" class="h-11 rounded-xl font-extrabold text-xs ${delInvPending === id ? 'bg-red-600 text-white' : 'bg-white border border-red-200 text-red-600'}">${delInvPending === id ? '⚠️ አረጋግጥ' : '🗑️'}</button>
         </div>
       </div>`;
     }).join('')}</div>`;
   }
 
+  // TAB 2: BUY
   if (stockTab === 'buy') {
     const l = (sharedState.stockLog || []).filter(x => x.type === 'buy' && dayKey(x.ts) === todayKey());
     return `<h4 class="text-sm font-black text-luka-950">📅 ዛሬ የተመዘገቡ ግዢዎች (${l.length})</h4>${l.length ? l.map(moveRow).join('') : '<p class="text-xs sm:text-sm text-slate-500 bg-white rounded-2xl p-5 text-center">ዛሬ ገና ግዢ አልተመዘገበም</p>'}`;
   }
 
+  // TAB 3: ISSUE
   if (stockTab === 'issue') {
     const v = inv[val('iss-item')];
     const avail = v ? `
@@ -3162,6 +3129,7 @@ function stockDynHtml() {
     return `${avail}<h4 class="text-sm font-black text-luka-950">📅 የዛሬ ማከፋፈያ እና ማስተካከያዎች (${l.length})</h4>${l.length ? l.map(moveRow).join('') : '<p class="text-xs sm:text-sm text-slate-500 bg-white rounded-2xl p-5 text-center">ዛሬ ገና ምንም አልወጣም</p>'}`;
   }
 
+  // TAB 4: BOM & USAGE
   if (stockTab === 'bom') {
     if (bomSubTab === 'usage') return useDynHtml();
     if (!bomSel || !sharedState.menu.find(m => m.id === bomSel)) bomSel = sharedState.menu[0] ? sharedState.menu[0].id : '';
@@ -3169,36 +3137,19 @@ function stockDynHtml() {
     const cost = itemCost(bomSel), price = m ? priceOf(m.id) : 0;
     return `
       <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70 space-y-2.5">
-        <div class="flex flex-wrap justify-between items-center gap-2 border-b pb-2.5">
-          <div class="flex items-center gap-2 flex-wrap">
-            <p class="font-black text-luka-950">${escHtml(m ? m.am : '')}</p>
-            <button onclick="autoFillOne('${bomSel}')" class="text-[11px] bg-luka-300 text-luka-950 font-extrabold px-2.5 py-1 rounded-lg">⚡ አውቶ ሙላ</button>
-            ${Object.keys(rec).length ? `<button onclick="clearCurrentBom('${bomSel}')" class="text-[11px] pink-pill font-extrabold px-2.5 py-1 rounded-lg">🗑️ የዚህን አንሳ</button>` : ''}
-          </div>
+        <div class="flex flex-wrap justify-between items-center gap-2 border-b pb-2">
+          <p class="font-black text-luka-950">${escHtml(m ? m.am : '')} <button onclick="autoFillOne('${bomSel}')" class="ml-1 text-[11px] bg-luka-300 text-luka-950 font-extrabold px-2.5 py-1 rounded-lg">⚡ አሰራሩን ሙላ</button></p>
           <p class="text-xs font-extrabold">መሸጫ: ${price} ETB · የጥሬ ዕቃ ወጪ: ${cost.toFixed(1)} ETB · ትርፍ: <span class="text-emerald-700">${price ? Math.round((price - cost) / price * 100) : 0}%</span></p>
         </div>
-        ${Object.keys(rec).length ? Object.entries(rec).map(([k, q]) => {
-          const ingObj = inv[k] || { name: '(የተሰረዘ ዕቃ)', unit: '' };
-          if (bomEditKey === k) {
-            return `<div class="flex flex-wrap items-center gap-2 bg-[#fdf4df] border border-luka-300 rounded-xl px-3 py-2 text-xs">
-              <span class="font-black text-luka-950 flex-1">${escHtml(ingObj.name)} (${ingObj.unit})</span>
-              <input id="bom-inline-qty" type="number" step="any" value="${q}" class="w-28 h-9 rounded-lg px-2 bg-white border border-slate-300 font-black text-sm" />
-              <button onclick="saveInlineBomQty('${k}')" class="h-9 px-3 rounded-lg brand-gradient text-luka-300 font-extrabold">💾 አስቀምጥ</button>
-              <button onclick="bomEditKey='';renderStockDyn()" class="h-9 px-2.5 rounded-lg bg-white border border-slate-200 font-bold">✕</button>
-            </div>`;
-          }
-          return `<div class="flex justify-between items-center bg-luka-50 rounded-xl px-3 py-2 text-sm">
-            <span class="font-bold">${escHtml(ingObj.name)}</span>
-            <span class="flex items-center gap-1.5">
-              <strong>${fmtUse(q, ingObj.unit)}</strong>
-              <button onclick="bomEditKey='${k}';renderStockDyn()" class="px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs font-extrabold" title="መጠን Edit አድርግ">✏️ Edit</button>
-              <button onclick="removeBom('${k}')" class="w-8 h-8 rounded-lg bg-red-50 text-red-600 font-bold" title="አንሳ">✕</button>
-            </span>
-          </div>`;
-        }).join('') : '<p class="text-xs sm:text-sm text-slate-500">ለዚህ ምርት ገና አሰራር አልተመዘገበም — "⚡ አውቶ ሙላ" ይንኩ ወይም ከላይ ይጨምሩ</p>'}
+        ${Object.keys(rec).length ? Object.entries(rec).map(([k, q]) => `
+          <div class="flex justify-between items-center bg-luka-50 rounded-xl px-3 py-2 text-sm">
+            <span class="font-bold">${escHtml(inv[k] ? inv[k].name : '(የተሰረዘ ዕቃ)')}</span>
+            <span class="flex items-center gap-2"><strong>${fmtUse(q, inv[k] ? inv[k].unit : '')}</strong><button onclick="removeBom('${k}')" class="w-8 h-8 rounded-lg bg-red-50 text-red-600 font-bold">✕</button></span>
+          </div>`).join('') : '<p class="text-xs sm:text-sm text-slate-500">ለዚህ ምርት ገና አሰራር አልተመዘገበም — "⚡ አሰራሩን ሙላ" ይንኩ</p>'}
       </div>` + bomOverviewHtml();
   }
 
+  // TAB 5: EXPENSES & LOG
   if (stockTab === 'exp') {
     if (expSubTab === 'history') {
       const l = (sharedState.stockLog || []).filter(x => inRange(x.ts));
@@ -3250,7 +3201,7 @@ function addInvItem() {
   if (!name) { showToast('⚠️ የዕቃውን ስም ያስገቡ'); return; }
   if (Object.values(sharedState.inventory).some(v => v.name.trim() === name)) { showToast('⚠️ ይህ ዕቃ ቀድሞ ተመዝግቧል'); return; }
   const id = `st_${Date.now()}`;
-  sharedState.inventory[id] = { name, unit: val('ni-unit'), loc: val('ni-loc'), store: qty, bar: 0, kitchen: 0, min, cost, disabled: false };
+  sharedState.inventory[id] = { name, unit: val('ni-unit'), loc: val('ni-loc'), store: qty, bar: 0, kitchen: 0, min, cost };
   logMove('new', id, qty, { note: 'የመጀመሪያ ክምችት' });
   ['ni-name', 'ni-cost', 'ni-min', 'ni-qty'].forEach(k => document.getElementById(k).value = '');
   pushStateToFirebase(); renderStock(true); showToast(`✅ ${name} ተመዝግቧል`);
@@ -3323,25 +3274,7 @@ function saveBom() {
   document.getElementById('bom-qty').value = '';
   pushStateToFirebase(); renderStockDyn(); showToast('🧪 አሰራሩ ተመዝግቧል');
 }
-function saveInlineBomQty(ingKey) {
-  const nextQ = +val('bom-inline-qty');
-  if (!(nextQ > 0)) { showToast('⚠️ ትክክለኛ መጠን ያስገቡ'); return; }
-  sharedState.recipes[bomSel] = { ...(sharedState.recipes[bomSel] || {}), [ingKey]: nextQ };
-  bomEditKey = '';
-  pushStateToFirebase(); renderStockDyn();
-  showToast('✏️ የማቴሪያሉ መጠን ተስተካክሏል');
-}
-function clearCurrentBom(menuId) {
-  delete sharedState.recipes[menuId];
-  bomEditKey = '';
-  pushStateToFirebase(); renderStockDyn();
-  showToast('🗑️ የዚህ ምርት አሰራር ተነስቷል');
-}
-function removeBom(ing) {
-  const r = { ...(sharedState.recipes[bomSel] || {}) }; delete r[ing]; sharedState.recipes[bomSel] = r;
-  if (bomEditKey === ing) bomEditKey = '';
-  pushStateToFirebase(); renderStockDyn();
-}
+function removeBom(ing) { const r = { ...(sharedState.recipes[bomSel] || {}) }; delete r[ing]; sharedState.recipes[bomSel] = r; pushStateToFirebase(); renderStockDyn(); }
 function downloadStockLog() {
   const rows = [['ቀን', 'ሰዓት', 'አይነት', 'ዕቃ', 'መጠን', 'መለኪያ', 'ዋጋ ETB', 'አቅራቢ', 'ከየት', 'ሰው', 'ማስታወሻ']];
   (sharedState.stockLog || []).filter(x => inRange(x.ts)).forEach(x => rows.push([dayKey(x.ts), x.time, (MOVE[x.type] || ['', x.type])[1], x.name, x.qty, x.unit, x.total || '', x.supplier || '', x.from ? LOCN[x.from] : '', x.by || '', x.note || '']));
@@ -3358,10 +3291,9 @@ function setItemStage(orderId, uid) {
 }
 // Use the station stock first, then the store; alert when low
 function deductStock(item, station) {
-  if (sharedState.autoBomEnabled === false) return;
   const rec = sharedState.recipes[item.id] || {};
   Object.entries(rec).forEach(([ingId, per]) => {
-    const inv = sharedState.inventory[ingId]; if (!inv || inv.disabled === true) return;
+    const inv = sharedState.inventory[ingId]; if (!inv) return;
     const loc = inv.loc || (item.cat === 'drink' ? 'bar' : 'kitchen');
     let need = Number(per) * Number(item.qty);
     const take = Math.min(inv[loc] || 0, need);
@@ -3933,7 +3865,7 @@ function findIng(key) {
 function ensureIng(key) {
   const have = findIng(key); if (have) return have;
   const t = ING_TPL.find(x => x[0] === key), id = `st_${Date.now()}_${key}`;
-  sharedState.inventory[id] = { name: t[1], unit: t[2], loc: t[3], store: 0, bar: 0, kitchen: 0, min: t[4], cost: 0, autoFilled: true, disabled: false };
+  sharedState.inventory[id] = { name: t[1], unit: t[2], loc: t[3], store: 0, bar: 0, kitchen: 0, min: t[4], cost: 0 };
   logMove('new', id, 0, { note: '⚡ በራሱ ተሞላ' });
   return id;
 }
@@ -3960,7 +3892,7 @@ function saveAutoFill() {
     if (!c.checked) return;
     const k = c.dataset.k, t = ING_TPL.find(x => x[0] === k); if (!t || findIng(k)) return;
     const id = `st_${Date.now()}_${k}`, q = +val('af-q-' + k) || 0;
-    sharedState.inventory[id] = { name: t[1], unit: t[2], loc: t[3], store: q, bar: 0, kitchen: 0, min: t[4], cost: +val('af-p-' + k) || 0, autoFilled: true, disabled: false };
+    sharedState.inventory[id] = { name: t[1], unit: t[2], loc: t[3], store: q, bar: 0, kitchen: 0, min: t[4], cost: +val('af-p-' + k) || 0 };
     logMove('new', id, q, { note: '⚡ በራሱ ተሞላ' }); n++;
   });
   toggleModal('modal-autofill', false); pushStateToFirebase(); renderStock(true);
@@ -4087,13 +4019,13 @@ function renderAllViews() {
 window.addEventListener('DOMContentLoaded', () => {
   loadLocalBackup();
   lastWire = toWire(sharedState);
+  initFirebaseLiveSync();
   applyStaticLang();
   renderInstallButtons();
   renderSoundIcon();
   initHeroSlider();
   refreshDrawHint();
   if (!applyRoute()) switchTab('customer');
-  initFirebaseLiveSync();
   startTimers();
 });
 </script>
