@@ -105,6 +105,14 @@
     @keyframes badgePop{0%{transform:scale(1)}50%{transform:scale(1.35)}100%{transform:scale(1)}}
     .badge-pop{animation:badgePop .45s ease}
     @media (max-width:768px){button,input,select,textarea{font-size:14px}.nav-tab{padding:8px 14px;font-size:12px}}
+  
+    /* ===== AI HOLIDAY & PROMO OVERLAY ANIMATIONS ===== */
+    #lk-promo-particles{position:fixed;inset:0;pointer-events:none;z-index:45;overflow:hidden}
+    .lk-pt{position:absolute;top:-40px;font-size:18px;opacity:0;animation:lkFall var(--dur,7s) linear var(--del,0s) infinite}
+    @keyframes lkFall{0%{transform:translateY(-20px) rotate(0deg) scale(.85);opacity:0}12%{opacity:.85}85%{opacity:.85}100%{transform:translateY(105vh) rotate(360deg) scale(1.05);opacity:0}}
+    @keyframes lkPulseGlow{0%,100%{box-shadow:0 0 0 0 rgba(223,192,118,.45)}50%{box-shadow:0 0 28px 6px rgba(223,192,118,.28)}}
+    .lk-promo-glow{animation:lkPulseGlow 2.8s ease-in-out infinite}
+
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -430,6 +438,29 @@
     </div>
   </section>
 
+
+    <!-- AI Holiday & Special Promo Overlay (Customer View) -->
+    <div id="lk-promo-particles" class="hidden"></div>
+    <div id="lk-promo-modal" onclick="if(event.target===this)dismissPromoModal()" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-[85] flex items-center justify-center p-4">
+      <div id="lk-promo-card" class="relative max-w-md w-full rounded-3xl overflow-hidden shadow-2xl border-2 border-[#dfc076] text-center p-6 sm:p-7 space-y-4 lk-promo-glow" style="background:radial-gradient(circle at 50% 0%,#234943 0%,#142B28 70%,#0b1917 100%);color:#f8f6f2">
+        <button type="button" onclick="dismissPromoModal()" aria-label="Close" class="absolute top-3.5 right-3.5 w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white font-bold">✕</button>
+        <div id="lk-promo-badge" class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-[11px] font-black tracking-wider uppercase bg-[#dfc076] text-[#142B28]">✨ SPECIAL OFFER</div>
+        <div id="lk-promo-icon" class="text-5xl sm:text-6xl leading-none drop-shadow-lg">🎉</div>
+        <h3 id="lk-promo-title" class="text-2xl sm:text-3xl font-black text-[#dfc076] leading-tight"></h3>
+        <p id="lk-promo-msg" class="text-xs sm:text-sm text-[#e2eae8] leading-relaxed font-medium"></p>
+        <div id="lk-promo-discount-box" class="hidden bg-white/10 border border-[#dfc076]/40 rounded-2xl py-2.5 px-4">
+          <p id="lk-promo-discount-txt" class="text-base sm:text-lg font-black text-[#ebd294]"></p>
+        </div>
+        <div class="pt-1 flex flex-col sm:flex-row gap-2.5">
+          <button type="button" id="lk-promo-cta" onclick="claimPromoOffer()" class="flex-1 brand-gradient-gold font-extrabold py-3.5 px-5 rounded-2xl text-sm shadow-lg hover:scale-[1.02] transition">🛒 አሁን ይዘዙ / Claim Offer</button>
+          <button type="button" onclick="dismissPromoModal()" class="px-4 py-3 rounded-2xl bg-white/10 hover:bg-white/20 text-xs font-bold text-luka-100">ወደ ሜኑ ቀጥል</button>
+        </div>
+      </div>
+    </div>
+    <button type="button" id="lk-promo-pill" onclick="openPromoModal()" class="hidden fixed top-24 left-3 z-30 brand-gradient text-[#dfc076] border border-[#dfc076]/60 px-3.5 py-2 rounded-full shadow-xl text-xs font-extrabold flex items-center gap-1.5 hover:scale-105 transition">
+      <span id="lk-promo-pill-ico">🎉</span><span id="lk-promo-pill-txt" class="max-w-[160px] truncate">ልዩ ቅናሽ</span>
+    </button>
+
   <!-- ==================== 2. KITCHEN ==================== -->
   <section id="view-kitchen" class="view-section hidden max-w-7xl w-full mx-auto px-4 py-6">
     <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
@@ -671,6 +702,7 @@
   <!-- ==================== 6. LIVE ==================== -->
   <section id="view-live" class="view-section hidden max-w-7xl w-full mx-auto px-3 sm:px-4 py-5 space-y-4">
     <div id="late-banner-live"></div>
+    <div id="lk-ai-advisor" class="space-y-4"></div>
     <div id="live-body" class="space-y-4"></div>
     <div id="lk-forecast" class="space-y-4"></div>
     <div id="lk-links"></div>
@@ -935,6 +967,7 @@ function applyRemote(remote) {
     recipes: real ? (remote.recipes || {}) : b.recipes,
     stockLog: real ? toArr(remote.stockLog) : b.stockLog,
     settings: { ...b.settings, ...(remote.settings || {}) },
+    promoCampaign: { ...b.promoCampaign, ...(remote.promoCampaign || {}) },
     loyalty: loy
   };
 }
@@ -980,7 +1013,7 @@ function toWire(st) {
   flat(w, 'recipes', st.recipes || {}, 1);
   flat(w, 'itemImages', st.itemImages || {}, 1);
   ['menu', 'hiddenItemIds', 'waiters', 'riders'].forEach(k => flat(w, k, st[k], 0));
-  ['houseSpecial', 'paymentAccounts', 'settings'].forEach(k => flat(w, k, st[k], 1));
+  ['houseSpecial', 'paymentAccounts', 'settings', 'promoCampaign'].forEach(k => flat(w, k, st[k], 1));
   w.schema = '3'; w.wire = '4';   // stored as numbers 3 and 4
   return w;
 }
@@ -1268,7 +1301,23 @@ let sharedState = {
   inventory: {},
   recipes: {},
   stockLog: [],
-  settings: { kitchenMin: 15, baristaMin: 7, serveMin: 3 }
+  settings: { kitchenMin: 15, baristaMin: 7, serveMin: 3 },
+  promoCampaign: {
+    active: false,
+    theme: 'genna',
+    badgeAm: 'የበዓል ልዩ ስጦታ · HOLIDAY SPECIAL',
+    badgeEn: 'HOLIDAY SPECIAL · MOMENTS CAFE',
+    titleAm: 'መልካም በዓል! ከሞመንትስ ካፌ',
+    titleEn: 'Happy Holidays from Moments Cafe!',
+    msgAm: 'በዓሉን ከቤተሰብና ከወዳጆችዎ ጋር በሞመንትስ ካፌ ያክብሩ — ለሁሉም ልዩ መጠጦች እና ቁርሶች ልዩ መስተንግዶ አዘጋጅተናል!',
+    msgEn: 'Gather, share and savor every moment this holiday season with our signature coffee & dishes.',
+    discountText: '🎁 በ2+ ሰው ትዕዛዝ ነጻ ባህላዊ ቡና!',
+    menuId: 'bf2',
+    particle: '✨',
+    showPopup: true,
+    showParticles: true,
+    updatedTs: 0
+  }
 };
 
 const I18N = {
@@ -2565,6 +2614,566 @@ function wSend() {
 
 // ==================== 12. LIVE MONITOR + AUTOMATIC FORECAST ====================
 function itemCost(id) { const r = sharedState.recipes[id] || {}; return Object.entries(r).reduce((s, [ing, q]) => s + q * (sharedState.inventory[ing]?.cost || 0), 0); }
+
+// ==================== 12b. AUTONOMOUS AI BUSINESS ADVISOR & HOLIDAY OVERLAY CONTROLLER ====================
+const PROMO_PRESETS = {
+  genna: {
+    badgeAm: '🎄 መልካም የገና በዓል · GENNA SPECIAL',
+    badgeEn: '🎄 MERRY GENNA · HOLIDAY SPECIAL',
+    titleAm: 'እንኳን ለብርሃነ ልደቱ በሰላም አደረሳችሁ!',
+    titleEn: 'Warm Genna Blessings from Moments!',
+    msgAm: 'የገናን በዓል በሞመንትስ ካፌ ጣፋጭ ስፔሻል ጨጨብሳ እና ትኩስ የኢትዮጵያ ቡና ያክብሩ።',
+    msgEn: 'Celebrate Genna with our signature Special Chechebsa and freshly roasted Ethiopian coffee.',
+    discountText: '🎁 የገና ስጦታ፡ ከ1,000 ብር በላይ ሲያዝዙ ነጻ ማኪያቶ!',
+    menuId: 'bf2',
+    particle: '✨'
+  },
+  timkat: {
+    badgeAm: '💦 መልካም የጥምቀት በዓል · TIMKAT',
+    badgeEn: '💦 HAPPY TIMKAT · MOMENTS CAFE',
+    titleAm: 'እንኳን ለብርሃነ ጥምቀቱ በሰላም አደረሳችሁ!',
+    titleEn: 'Joyous Timkat Celebrations!',
+    msgAm: 'ከበዓሉ ድምቀት በኋላ በሞመንትስ ካፌ ቀዝቃዛ ስሙዚ እና ትኩስ ምግቦችን ይቋደሱ።',
+    msgEn: 'Refresh after the Timkat festivities with our chilled smoothies and freshly prepared meals.',
+    discountText: '🍹 ለጥምቀት ልዩ፡ ስፔሻል ሞመንትስ ስሙዚ በልዩ አቀራረብ!',
+    menuId: 'sm7',
+    particle: '🎊'
+  },
+  fasika: {
+    badgeAm: '🐣 መልካም የፋሲካ በዓል · EASTER',
+    badgeEn: '🐣 HAPPY EASTER · FASIKA SPECIAL',
+    titleAm: 'እንኳን ለብርሃነ ትንሣኤው በሰላም አደረሳችሁ!',
+    titleEn: 'Happy Easter / Fasika from Moments!',
+    msgAm: 'የትንሣኤን በዓል ከቤተሰብዎ ጋር በልዩ ቁርስ፣ ስፓጌቲ ቦሎኔዝ እና ስፔሻል ሰላጣ ያጣጥሙ።',
+    msgEn: 'Feast with family & friends on our Special Salad, Spaghetti Bolognese, and signature drinks.',
+    discountText: '🍽️ የፋሲካ ቤተሰብ ግብዣ፡ 2+ ሰው ሲሆኑ የዕጣ ጨዋታ ተከፍቷል!',
+    menuId: 'sl5',
+    particle: '🌟'
+  },
+  newyear: {
+    badgeAm: '🌼 መልካም አዲስ ዓመት · HAPPY NEW YEAR',
+    badgeEn: '🌼 HAPPY NEW YEAR · MOMENTS CAFE',
+    titleAm: 'መልካም አዲስ ዓመት! እንኳን አደረሳችሁ!',
+    titleEn: 'Cheers to a Bright New Year!',
+    msgAm: 'አዲሱን ዓመት በሞመንትስ ካፌ በደስታ፣ በፍቅር እና በጣፋጭ ቡና ይጀምሩ።',
+    msgEn: 'Start the New Year right — gather, share and savor every moment with us.',
+    discountText: '🥂 የአዲስ ዓመት ስጦታ፡ በእያንዳንዱ ትዕዛዝ ድርብ የታማኝነት ነጥብ!',
+    menuId: 'hd1',
+    particle: '🌼'
+  },
+  eid: {
+    badgeAm: '🌙 ኢድ ሙባረክ · EID MUBARAK',
+    badgeEn: '🌙 EID MUBARAK · MOMENTS CAFE',
+    titleAm: 'ኢድ ሙባረክ! መልካም የኢድ በዓል!',
+    titleEn: 'Eid Mubarak to You & Your Family!',
+    msgAm: 'የኢድን በዓል በሞመንትስ ካፌ ልዩ ጁሶች፣ ስሙዚዎች እና ምርጥ ምግቦች በደስታ ያሳልፉ።',
+    msgEn: 'Celebrate Eid with refreshing juices, creamy pasta, and warm hospitality.',
+    discountText: '🌙 የኢድ ልዩ ስጦታ፡ ሞሂቶ እና ስፔሻል ሚክስ ጁስ!',
+    menuId: 'js11',
+    particle: '🌙'
+  },
+  fasting: {
+    badgeAm: '🌿 የጾም ልዩ ሜኑ · FASTING SPECIALS',
+    badgeEn: '🌿 FASTING & VEGAN SPECIALS',
+    titleAm: 'የጾም ልዩ ምግቦች እና ትኩስ ጁሶች!',
+    titleEn: 'Fresh Fasting Dishes & Pure Juices!',
+    msgAm: 'ኖርማል ፉል፣ ስፓጌቲ በቲማቲም ስልስ፣ ኖርማል ሰላጣ እና 100% ትኩስ የፍራፍሬ ስሙዚዎች ተዘጋጅተዋል።',
+    msgEn: 'Enjoy our 100% plant-based Ful, Tomato Spaghetti, Garden Salad, and fresh smoothies.',
+    discountText: '🌿 የጾም ኮምቦ፡ ስፓጌቲ በቲማቲም + ፓፓያ/አቮካዶ ስሙዚ!',
+    menuId: 'sp1',
+    particle: '🍃'
+  },
+  happyhour: {
+    badgeAm: '⚡ የሰዓቱ ልዩ ቅናሽ · HAPPY HOUR',
+    badgeEn: '⚡ LIMITED HAPPY HOUR OFFER',
+    titleAm: 'የከሰዓት ልዩ የቡና እና መክሰስ ሰዓት!',
+    titleEn: 'Afternoon Coffee & Treat Hour!',
+    msgAm: 'ከሰዓትዎን በትኩስ ማኪያቶ፣ ካፑቺኖ እና ጣፋጭ ዋፍል ወይም ፓንኬክ ያድሱ።',
+    msgEn: 'Recharge your afternoon with freshly brewed Macchiato, Cappuccino, and warm Waffles.',
+    discountText: '☕ ማኪያቶ + ዋፍል/ፓንኬክ አብረው ይዘዙ!',
+    menuId: 'hd3',
+    particle: '☕'
+  }
+};
+
+function detectUpcomingHolidayHint() {
+  const now = new Date();
+  const m = now.getMonth() + 1, d = now.getDate();
+  if ((m === 12 && d >= 10) || (m === 1 && d <= 8)) return { key: 'genna', label: '🎄 የገና በዓል (Genna) ወቅት ተቃርቧል' };
+  if (m === 1 && d >= 9 && d <= 22) return { key: 'timkat', label: '💦 የጥምቀት በዓል (Timkat) ወቅት ነው' };
+  if (m === 4 || (m === 5 && d <= 10)) return { key: 'fasika', label: '🐣 የፋሲካ (Easter) ወቅት ተቃርቧል' };
+  if (m === 9 && d <= 20) return { key: 'newyear', label: '🌼 የአዲስ ዓመት (Enkutatash) ወቅት ነው' };
+  return { key: 'happyhour', label: '☕ ዕለታዊ የሽያጭ ማነቃቂያ (Happy Hour)' };
+}
+
+function generateAiInsights() {
+  const now = Date.now(), tk = todayKey(), from30 = now - 30 * 86400000;
+  const allOrders = sharedState.orders || [];
+  const paid30 = allOrders.filter(o => o.status === 'paid' && (o.paidTs || o.createdTs) >= from30);
+  const paidToday = paid30.filter(o => dayKey(o.paidTs || o.createdTs) === tk);
+  const openOrders = allOrders.filter(o => isOpen(o));
+  const inv = sharedState.inventory || {};
+  const recipes = sharedState.recipes || {};
+  const loyalty = Object.values(sharedState.loyalty || {});
+  const ratings = sharedState.ratings || [];
+
+  // 1. Product profitability & volume analysis
+  const itemStats = {};
+  sharedState.menu.forEach(m => {
+    const cost = itemCost(m.id);
+    const marginPct = m.price > 0 && cost > 0 ? Math.round(((m.price - cost) / m.price) * 100) : null;
+    itemStats[m.id] = { m, qty30: 0, rev30: 0, cost, marginPct };
+  });
+  paid30.forEach(o => (o.items || []).forEach(i => {
+    if (itemStats[i.id]) {
+      itemStats[i.id].qty30 += Number(i.qty || 0);
+      itemStats[i.id].rev30 += Number(i.price || 0) * Number(i.qty || 0);
+    }
+  }));
+  const statsArr = Object.values(itemStats);
+  const topSeller = [...statsArr].sort((a, b) => b.qty30 - a.qty30)[0];
+  const highMarginLowVol = statsArr
+    .filter(x => x.marginPct !== null && x.marginPct >= 55 && x.qty30 <= 5)
+    .sort((a, b) => b.marginPct - a.marginPct)[0];
+  const lowMarginAlert = statsArr
+    .filter(x => x.marginPct !== null && x.marginPct < 30)
+    .sort((a, b) => a.marginPct - b.marginPct)[0];
+
+  // 2. Hourly traffic analysis (Peak vs Slow hours)
+  const hrBuckets = {};
+  paid30.forEach(o => {
+    const hr = new Date(o.paidTs || o.createdTs).getHours();
+    hrBuckets[hr] = (hrBuckets[hr] || 0) + Number(o.total || 0);
+  });
+  const activeHrs = Object.entries(hrBuckets).sort((a, b) => b[1] - a[1]);
+  const peakHr = activeHrs[0];
+  const slowHr = activeHrs.length > 1 ? activeHrs[activeHrs.length - 1] : null;
+
+  // 3. Stock & Perishables analysis
+  const lowStock = Object.values(inv).filter(v => invTotal(v) <= v.min);
+  const highStockPerishable = Object.entries(inv).find(([id, v]) =>
+    /አቮካዶ|ማንጎ|ፓፓያ|እንጆሪ|ወተት|እንቁላል|avocado|mango|papaya|milk|egg/i.test(v.name) && invTotal(v) > (v.min || 1) * 2.5
+  );
+
+  // 4. Customer retention & loyalty analysis
+  const lapsedCount = loyalty.filter(c => (now - (c.lastOrderTs || 0)) > 14 * 86400000).length;
+  const nearRewardCount = loyalty.filter(c => (c.points % LOYALTY.REWARD_POINTS) >= 15).length;
+  const avgBillToday = paidToday.length ? Math.round(paidToday.reduce((s, o) => s + Number(o.total || 0), 0) / paidToday.length) : 0;
+
+  // 5. Station speed & ratings
+  const lowRatings = ratings.filter(r => r.stars <= 3).slice(0, 3);
+  const holidayHint = detectUpcomingHolidayHint();
+
+  const recs = [];
+
+  // Recommendation 1: Profit & Menu Push
+  if (highMarginLowVol) {
+    recs.push({
+      tag: '💰 ከፍተኛ ትርፍ ማሳደጊያ',
+      color: 'bg-emerald-50 border-emerald-200 text-emerald-950',
+      title: `“${highMarginLowVol.m.am}” (${highMarginLowVol.marginPct}% ትርፍ) በስፔሻል ያስተዋውቁ`,
+      body: `ይህ ምርት ከፍተኛ የትርፍ ህዳግ (${highMarginLowVol.marginPct}%) ቢኖረውም ሽያጩ ዝቅተኛ ነው። በደንበኛ ገጽ ላይ በማስታወቂያ ቢቀርብ የተጣራ ትርፍን በፍጥነት ይጨምራል።`,
+      actionLabel: '✨ በደንበኛ ገጽ ላይ አስተዋውቅ',
+      actionFn: `applyAiPromoSuggestion('${highMarginLowVol.m.id}', '🌟 የሞመንትስ ካፌ ምርጥ ምርጫ!', '${escHtml(highMarginLowVol.m.am)} — ${escHtml(highMarginLowVol.m.ben || 'በልዩ ጣዕም የተዘጋጀ')}')`
+    });
+  } else if (topSeller && topSeller.qty30 > 0) {
+    recs.push({
+      tag: '🏆 ኮከብ ምርት (Best Seller)',
+      color: 'bg-emerald-50 border-emerald-200 text-emerald-950',
+      title: `“${topSeller.m.am}” (${topSeller.qty30} ጊዜ ተሸጧል) — ኮምቦ ይፍጠሩ`,
+      body: `ደንበኞች ይህን ምርት በብዛት ይመርጣሉ። ከጎኑ ቡና ወይም ጁስ በማጣመር አማካይ የአንድ ደንበኛ ሂሳብን (አሁን ${avgBillToday || topSeller.m.price} ETB) በ20% ማሳደግ ይቻላል።`,
+      actionLabel: '✨ ኮምቦ ማስታወቂያ ልቀቅ',
+      actionFn: `applyAiPromoSuggestion('${topSeller.m.id}', '🔥 ተወዳጅ የሞመንትስ ኮምቦ!', '${escHtml(topSeller.m.am)} ከትኩስ ቡና ጋር ይዘዙ!')`
+    });
+  } else {
+    recs.push({
+      tag: '🚀 የሽያጭ ማስጀመሪያ ዕቅድ',
+      color: 'bg-emerald-50 border-emerald-200 text-emerald-950',
+      title: 'የጠዋት ቁርስ እና ቡና ኮምቦ (Morning Booster) ያስጀምሩ',
+      body: 'ስፔሻል ጨጨብሳ ወይም ስፔሻል ፉል ከባህላዊ ቡና/ማኪያቶ ጋር በደንበኞች ሜኑ ፊት ለፊት በማቅረብ የጠዋት ሽያጭን ያሳድጉ።',
+      actionLabel: '✨ ኮምቦውን በሜኑ አሳይ',
+      actionFn: `applyAiPromoSuggestion('bf2', '☀️ የጠዋት ልዩ ቁርስ እና ቡና!', 'ስፔሻል ጨጨብሳ ከትኩስ ቡና ጋር — ቀንዎን በሃይል ይጀምሩ!')`
+    });
+  }
+
+  // Recommendation 2: Seasonal / Holiday Campaign
+  recs.push({
+    tag: '🎉 ወቅታዊ እና የበዓል ዘመቻ',
+    color: 'bg-amber-50 border-amber-200 text-amber-950',
+    title: `${holidayHint.label} — የደንበኛ ኦቨርላይ አኒሜሽን ይክፈቱ`,
+    body: 'በደንበኞች ስልክ ላይ የሚንቀሳቀስ የበዓል መልዕክትና የቡድን ዕጣ (1,000+ ETB) ግብዣ በማሳየት የቡድን ደንበኞችን ቁጥር ይጨምሩ።',
+    actionLabel: '🎊 የበዓል ኦቨርላይ ጫን',
+    actionFn: `applyPromoPreset('${holidayHint.key}', true)`
+  });
+
+  // Recommendation 3: Inventory / Perishable Optimization
+  if (highStockPerishable) {
+    const [ingId, invObj] = highStockPerishable;
+    const linkedMenu = sharedState.menu.find(m => recipes[m.id] && recipes[m.id][ingId]) || sharedState.menu.find(m => m.sub === 'smoothies') || sharedState.menu[0];
+    recs.push({
+      tag: '📦 የክምችት ብክነት መከላከያ',
+      color: 'bg-sky-50 border-sky-200 text-sky-950',
+      title: `በመጋዘን ውስጥ ብዙ “${invObj.name}” (${fmtQ(invTotal(invObj))} ${invObj.unit}) አለ`,
+      body: `ትኩስነቱ ሳያልፍ እንዲሸጥ “${linkedMenu.am}” በደንበኞች ገጽ ላይ በልዩ ቅናሽ ወይም ስፔሻል እንዲታይ ይመከራል።`,
+      actionLabel: '🍹 በስፔሻል አቅርብ',
+      actionFn: `applyAiPromoSuggestion('${linkedMenu.id}', '🍹 100% ትኩስ የዕለቱ ስፔሻል!', '${escHtml(linkedMenu.am)} — አሁን በትኩሱ ተዘጋጅቷል!')`
+    });
+  } else if (lowStock.length) {
+    recs.push({
+      tag: '⚠️ አስቸኳይ የክምችት ማስጠንቀቂያ',
+      color: 'bg-red-50 border-red-200 text-red-950',
+      title: `${lowStock.length} ጥሬ ዕቃዎች ከዝቅተኛ ገደብ በታች ወርደዋል`,
+      body: `እነዚህ ዕቃዎች (${lowStock.slice(0, 3).map(x => x.name).join('፣ ')}) ካለቁ ሽያጭ ሊቆም ይችላል። ወደ ክምችት ገብተው Auto ግዢ ይፈጽሙ።`,
+      actionLabel: '📦 ወደ ክምችት ሂድ',
+      actionFn: `switchTab('stock')`
+    });
+  } else if (lowMarginAlert) {
+    recs.push({
+      tag: '⚖️ የዋጋ እና ወጪ ማስተካከያ',
+      color: 'bg-amber-50 border-amber-200 text-amber-950',
+      title: `“${lowMarginAlert.m.am}” የትርፍ ህዳጉ ዝቅተኛ (${lowMarginAlert.marginPct}%) ነው`,
+      body: `የጥሬ ዕቃ ወጪው (${lowMarginAlert.cost.toFixed(0)} ETB) ከመሸጫ ዋጋው (${lowMarginAlert.m.price} ETB) ጋር ተቀራርቧል። የመሸጫ ዋጋውን ወይም የፍጆታ መጠኑን ይከልሱ።`,
+      actionLabel: '✏️ ሜኑ አስተካክል',
+      actionFn: `switchTab('cashier');editMenuItem('${lowMarginAlert.m.id}')`
+    });
+  }
+
+  // Recommendation 4: Customer Retention & Peak Hours
+  if (lapsedCount > 0 || nearRewardCount > 0) {
+    recs.push({
+      tag: '💎 የደንበኞች ማቆያ (Retention)',
+      color: 'bg-purple-50 border-purple-200 text-purple-950',
+      title: `${lapsedCount} የቆዩ ደንበኞች እና ${nearRewardCount} ለነጻ ቡና የቀረቡ ደንበኞች አሉ`,
+      body: `14+ ቀን ያልመጡ ደንበኞችን በSMS በመጋበዝ እና ለ20 ነጥብ የቀረቡትን በማበረታታት ተመላሽ ገቢን ያሳድጉ።`,
+      actionLabel: '📲 የደንበኞች ዝርዝር እይ',
+      actionFn: `switchTab('cashier');setCashierSubTab('reports')`
+    });
+  } else if (peakHr && slowHr && peakHr[0] !== slowHr[0]) {
+    recs.push({
+      tag: '🕐 የሰዓት ስትራቴጂ (Peak vs Slow)',
+      color: 'bg-indigo-50 border-indigo-200 text-indigo-950',
+      title: `ከፍተኛ ሽያጭ ${peakHr[0]}:00 ላይ ሲሆን ${slowHr[0]}:00 ላይ ይቀንሳል`,
+      body: `በ${slowHr[0]}:00 ሰዓት አካባቢ Happy Hour ቅናሽ በመክፈት የሰራተኞችን እና የወንበሮችን አጠቃቀም ያመጣጥኑ።`,
+      actionLabel: '⚡ Happy Hour ክፈት',
+      actionFn: `applyPromoPreset('happyhour', true)`
+    });
+  }
+
+  if (lowRatings.length) {
+    recs.push({
+      tag: '⭐ የደንበኛ እርካታ ማሻሻያ',
+      color: 'bg-rose-50 border-rose-200 text-rose-950',
+      title: `የቅርብ ጊዜ ዝቅተኛ ሬቲንግ (${lowRatings[0].stars}/5) ትኩረት ይፈልጋል`,
+      body: `አስተያየት: “${escHtml(lowRatings[0].comment || 'አገልግሎት ፍጥነት')}” — የኪችን እና የባሪስታ የጊዜ ገደብን በመከታተል ፈጣን መስተንግዶ ይስጡ።`,
+      actionLabel: '💳 ሬቲንጎችን እይ',
+      actionFn: `switchTab('cashier');setCashierSubTab('reports')`
+    });
+  }
+
+  return recs.slice(0, 4);
+}
+
+function renderAiAdvisorPanel() {
+  const p = sharedState.promoCampaign || {};
+  const recs = generateAiInsights();
+  const presetKeys = [
+    ['genna', '🎄 ገና'],
+    ['timkat', '💦 ጥምቀት'],
+    ['fasika', '🐣 ፋሲካ'],
+    ['newyear', '🌼 አዲስ ዓመት'],
+    ['eid', '🌙 ኢድ'],
+    ['fasting', '🌿 የጾም ወቅት'],
+    ['happyhour', '☕ Happy Hour']
+  ];
+
+  return `
+    <div class="bg-white rounded-3xl p-4 sm:p-6 shadow-sm border-2 border-luka-300/50 space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3.5">
+        <div class="flex items-center gap-3">
+          <span class="w-11 h-11 rounded-2xl brand-gradient text-luka-300 flex items-center justify-center text-2xl shadow">🤖</span>
+          <div>
+            <div class="flex items-center gap-2">
+              <h3 class="text-base sm:text-lg font-black text-luka-950">AI የንግድ አማካሪ እና የበዓል/ቅናሽ ኦቨርላይ መቆጣጠሪያ</h3>
+              <span class="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">FREE · 24/7 ACTIVE</span>
+            </div>
+            <p class="text-xs text-slate-600">የሽያጭ አዝማሚያ፣ የትርፍ ህዳግ፣ ክምችት እና ደንበኞችን በመተንተን ዕቅድ ይሰጣል፤ በደንበኛ ገጽ ላይ አኒሜሽን ይቆጣጠራል</p>
+          </div>
+        </div>
+        <button type="button" onclick="renderLive()" class="h-10 px-3.5 rounded-xl bg-luka-50 border border-slate-200 text-xs font-extrabold hover:bg-luka-100">🔄 ትንተናውን አድስ</button>
+      </div>
+
+      <!-- AI Strategic Recommendations -->
+      <div>
+        <h4 class="text-xs font-black uppercase tracking-wider text-luka-600 mb-2.5">📈 የAI የሽያጭ ዕቅድ እና ምክረ ሃሳቦች (Smart Recommendations)</h4>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          ${recs.map(r => `
+            <div class="rounded-2xl p-4 border ${r.color} flex flex-col justify-between gap-3">
+              <div>
+                <span class="inline-block text-[10px] font-black px-2.5 py-0.5 rounded-lg bg-white/80 mb-1.5">${r.tag}</span>
+                <p class="font-extrabold text-sm leading-snug">${r.title}</p>
+                <p class="text-xs opacity-90 mt-1 leading-relaxed">${r.body}</p>
+              </div>
+              <button type="button" onclick="${r.actionFn}" class="self-start h-9 px-3.5 rounded-xl bg-luka-950 text-luka-300 font-extrabold text-xs shadow hover:opacity-95 transition">${r.actionLabel} →</button>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+
+      <!-- Customer Page Holiday & Promo Overlay Controller -->
+      <div class="bg-luka-50 rounded-2xl p-4 sm:p-5 border border-slate-200/80 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 class="text-sm sm:text-base font-black text-luka-950 flex items-center gap-2"><span>✨</span>የደንበኛ ገጽ የበዓል እና ልዩ ቅናሽ ኦቨርላይ (Live Overlay &amp; Animation)</h4>
+            <p class="text-[11px] text-slate-600">ሲበራ በሁሉም የደንበኞች ስልክ ላይ የሚንቀሳቀስ የበዓል/ቅናሽ መልዕክትና አኒሜሽን በቀጥታ ይታያል</p>
+          </div>
+          <label class="inline-flex items-center gap-2.5 bg-white px-4 py-2 rounded-xl border border-slate-200 cursor-pointer shadow-sm">
+            <input type="checkbox" id="ai-promo-active" ${p.active ? 'checked' : ''} onchange="savePromoCampaign()" class="w-5 h-5 accent-luka-950" />
+            <span class="text-xs sm:text-sm font-black ${p.active ? 'text-emerald-700' : 'text-slate-600'}">${p.active ? '🟢 በርቷል (LIVE)' : '⚪ ጠፍቷል (OFF)'}</span>
+          </label>
+        </div>
+
+        <!-- One-Click Holiday / Theme Presets -->
+        <div>
+          <p class="text-[11px] font-extrabold text-slate-600 mb-1.5">ፈጣን የበዓል እና የወቅት ጭብጥ ይምረጡ (1-Click Presets):</p>
+          <div class="flex flex-wrap gap-1.5">
+            ${presetKeys.map(([k, lbl]) => `
+              <button type="button" onclick="applyPromoPreset('${k}', false)" class="h-9 px-3 rounded-xl text-xs font-extrabold border transition ${p.theme === k ? 'bg-luka-950 text-luka-300 border-luka-950' : 'bg-white border-slate-200 hover:bg-luka-100'}">${lbl}</button>
+            `).join('')}
+          </div>
+        </div>
+
+        <!-- Custom Editor Inputs -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <div class="sm:col-span-2">
+            <label class="block font-extrabold text-luka-950 mb-1">ዋና ርዕስ (አማርኛ)</label>
+            <input id="ai-promo-title-am" type="text" value="${escHtml(p.titleAm || '')}" class="w-full h-11 rounded-xl px-3 bg-white border border-slate-200 font-bold" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block font-extrabold text-luka-950 mb-1">Title (English)</label>
+            <input id="ai-promo-title-en" type="text" value="${escHtml(p.titleEn || '')}" class="w-full h-11 rounded-xl px-3 bg-white border border-slate-200 font-bold" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block font-extrabold text-luka-950 mb-1">የበዓል / የቅናሽ መልዕክት (አማርኛ)</label>
+            <input id="ai-promo-msg-am" type="text" value="${escHtml(p.msgAm || '')}" class="w-full h-11 rounded-xl px-3 bg-white border border-slate-200 font-bold" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block font-extrabold text-luka-950 mb-1">Message (English)</label>
+            <input id="ai-promo-msg-en" type="text" value="${escHtml(p.msgEn || '')}" class="w-full h-11 rounded-xl px-3 bg-white border border-slate-200 font-bold" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block font-extrabold text-luka-950 mb-1">የቅናሽ / ስጦታ ማድመቂያ (Discount Banner)</label>
+            <input id="ai-promo-disc" type="text" value="${escHtml(p.discountText || '')}" placeholder="ለምሳሌ፡ 🎁 15% ቅናሽ ወይም ነጻ ቡና!" class="w-full h-11 rounded-xl px-3 bg-white border border-slate-200 font-bold" />
+          </div>
+          <div>
+            <label class="block font-extrabold text-luka-950 mb-1">የሚታዘዝ ምርት (CTA Item)</label>
+            <select id="ai-promo-menu" class="w-full h-11 rounded-xl px-2.5 bg-white border border-slate-200 font-bold">
+              ${sharedState.menu.map(m => `<option value="${m.id}" ${m.id === p.menuId ? 'selected' : ''}>${escHtml(m.am)} (${m.price} ETB)</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="block font-extrabold text-luka-950 mb-1">የአኒሜሽን ምልክት (Particle)</label>
+            <select id="ai-promo-particle" class="w-full h-11 rounded-xl px-2.5 bg-white border border-slate-200 font-bold">
+              <option value="✨" ${p.particle==='✨'?'selected':''}>✨ የወርቅ ኮከቦች (Gold Sparkles)</option>
+              <option value="☕" ${p.particle==='☕'?'selected':''}>☕ የቡና ሲኒ (Coffee Cups)</option>
+              <option value="🎄" ${p.particle==='🎄'?'selected':''}>🎄 የገና ጌጥ (Genna Festive)</option>
+              <option value="🌼" ${p.particle==='🌼'?'selected':''}>🌼 አደይ አበባ (New Year)</option>
+              <option value="🌙" ${p.particle==='🌙'?'selected':''}>🌙 ጨረቃና ኮከብ (Eid)</option>
+              <option value="❤️" ${p.particle==='❤️'?'selected':''}>❤️ ልብ (Celebration)</option>
+              <option value="🍃" ${p.particle==='🍃'?'selected':''}>🍃 አረንጓዴ ቅጠል (Fasting)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div class="flex flex-wrap gap-4 text-xs font-extrabold text-luka-950">
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="ai-promo-popup" ${p.showPopup !== false ? 'checked' : ''} /> 🪟 ብቅ የሚል ካርድ (Welcome Popup)</label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="ai-promo-particles" ${p.showParticles !== false ? 'checked' : ''} /> 🌠 የሚረግፍ አኒሜሽን (Falling Animation)</label>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" onclick="previewPromoOnCustomer()" class="h-11 px-4 rounded-xl bg-white border border-slate-200 font-extrabold text-xs">👁️ በደንበኛ ገጽ ሞክር</button>
+            <button type="button" onclick="savePromoCampaign(true)" class="h-11 px-5 rounded-xl brand-gradient text-luka-300 font-extrabold text-xs shadow">🚀 አጽድቅና ለደንበኞች ልቀቅ</button>
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function applyPromoPreset(key, autoPublish) {
+  const pr = PROMO_PRESETS[key];
+  if (!pr) return;
+  sharedState.promoCampaign = {
+    ...(sharedState.promoCampaign || {}),
+    active: autoPublish ? true : !!(sharedState.promoCampaign && sharedState.promoCampaign.active),
+    theme: key,
+    badgeAm: pr.badgeAm,
+    badgeEn: pr.badgeEn,
+    titleAm: pr.titleAm,
+    titleEn: pr.titleEn,
+    msgAm: pr.msgAm,
+    msgEn: pr.msgEn,
+    discountText: pr.discountText,
+    menuId: pr.menuId,
+    particle: pr.particle,
+    showPopup: true,
+    showParticles: true,
+    updatedTs: Date.now()
+  };
+  pushStateToFirebase();
+  renderAllViews();
+  showToast(autoPublish ? `🎉 "${pr.titleAm}" በደንበኞች ገጽ ላይ በቀጥታ ተለቋል!` : '✨ ጭብጡ ተሞልቷል — "አጽድቅና ልቀቅ" ይንኩ');
+}
+
+function applyAiPromoSuggestion(menuId, titleAm, msgAm) {
+  const m = sharedState.menu.find(x => x.id === menuId) || sharedState.menu[0];
+  sharedState.promoCampaign = {
+    ...(sharedState.promoCampaign || {}),
+    active: true,
+    theme: 'custom',
+    badgeAm: '🤖 AI የዕለቱ ልዩ ምክር · SPECIAL',
+    badgeEn: '🤖 AI FEATURED RECOMMENDATION',
+    titleAm,
+    titleEn: m ? `Featured: ${m.en}` : 'Moments Special',
+    msgAm,
+    msgEn: m ? `${m.en} — ${m.price} ETB` : '',
+    discountText: m ? `⭐ ${m.am} · ${m.price} ETB ብቻ!` : '',
+    menuId: m ? m.id : 'bf2',
+    particle: '✨',
+    showPopup: true,
+    showParticles: true,
+    updatedTs: Date.now()
+  };
+  pushStateToFirebase();
+  renderAllViews();
+  showToast('🚀 የAI ማስታወቂያው በሁሉም የደንበኞች ስልክ ላይ ተለቋል!');
+}
+
+function savePromoCampaign(forceOn) {
+  const cur = sharedState.promoCampaign || {};
+  const isAct = forceOn === true ? true : !!document.getElementById('ai-promo-active')?.checked;
+  sharedState.promoCampaign = {
+    ...cur,
+    active: isAct,
+    titleAm: val('ai-promo-title-am') || cur.titleAm,
+    titleEn: val('ai-promo-title-en') || cur.titleEn,
+    msgAm: val('ai-promo-msg-am') || cur.msgAm,
+    msgEn: val('ai-promo-msg-en') || cur.msgEn,
+    discountText: document.getElementById('ai-promo-disc')?.value.trim() || '',
+    menuId: document.getElementById('ai-promo-menu')?.value || cur.menuId || 'bf2',
+    particle: document.getElementById('ai-promo-particle')?.value || cur.particle || '✨',
+    showPopup: document.getElementById('ai-promo-popup')?.checked !== false,
+    showParticles: document.getElementById('ai-promo-particles')?.checked !== false,
+    updatedTs: Date.now()
+  };
+  pushStateToFirebase();
+  renderAllViews();
+  showToast(isAct ? '🟢 የበዓል/ቅናሽ ኦቨርላይ በደንበኞች ገጽ ላይ በርቷል!' : '⚪ የደንበኛ ኦቨርላይ ጠፍቷል');
+}
+
+function previewPromoOnCustomer() {
+  savePromoCampaign(true);
+  try { sessionStorage.removeItem('lk_promo_dismissed_' + (sharedState.promoCampaign.updatedTs || 0)); } catch (e) {}
+  switchTab('customer');
+  setTimeout(openPromoModal, 250);
+}
+
+// Customer-side Overlay Renderer
+let lastRenderedParticleKey = '';
+function renderCustomerPromoOverlay() {
+  const p = sharedState.promoCampaign;
+  const pHost = document.getElementById('lk-promo-particles');
+  const modal = document.getElementById('lk-promo-modal');
+  const pill = document.getElementById('lk-promo-pill');
+  const ann = document.getElementById('announce-text');
+
+  if (!p || !p.active || currentTab !== 'customer') {
+    if (pHost) pHost.classList.add('hidden');
+    if (modal) modal.classList.add('hidden');
+    if (pill) pill.classList.add('hidden');
+    if (ann) ann.textContent = 'MOMENTS CAFE & RESTAURANT — "Gather, share and savor every moment."';
+    return;
+  }
+
+  const am = currentLang === 'am';
+  const title = am ? (p.titleAm || p.titleEn) : (p.titleEn || p.titleAm);
+  const msg = am ? (p.msgAm || p.msgEn) : (p.msgEn || p.msgAm);
+  const badge = am ? (p.badgeAm || p.badgeEn) : (p.badgeEn || p.badgeAm);
+
+  // Update top announcement bar live
+  if (ann) ann.textContent = `${p.particle || '✨'} ${title} — ${p.discountText || msg}`;
+
+  // Floating pill so customer can reopen anytime
+  if (pill) {
+    pill.classList.remove('hidden');
+    document.getElementById('lk-promo-pill-ico').textContent = p.particle || '🎉';
+    document.getElementById('lk-promo-pill-txt').textContent = title;
+  }
+
+  // Falling particles overlay
+  if (pHost) {
+    if (p.showParticles !== false) {
+      pHost.classList.remove('hidden');
+      const pKey = `${p.particle}_${p.active}`;
+      if (lastRenderedParticleKey !== pKey) {
+        lastRenderedParticleKey = pKey;
+        const sym = escHtml(p.particle || '✨');
+        let html = '';
+        for (let i = 0; i < 16; i++) {
+          const left = ((i * 6.3 + 3) % 96).toFixed(1);
+          const dur = (5.5 + (i % 5) * 1.2).toFixed(1);
+          const del = ((i % 7) * 0.85).toFixed(2);
+          const size = 14 + (i % 4) * 4;
+          html += `<span class="lk-pt" style="left:${left}%;--dur:${dur}s;--del:${del}s;font-size:${size}px">${sym}</span>`;
+        }
+        pHost.innerHTML = html;
+      }
+    } else {
+      pHost.classList.add('hidden');
+    }
+  }
+
+  // Populate modal content
+  document.getElementById('lk-promo-badge').textContent = badge;
+  document.getElementById('lk-promo-icon').textContent = p.particle || '🎉';
+  document.getElementById('lk-promo-title').textContent = title;
+  document.getElementById('lk-promo-msg').textContent = msg;
+  const dBox = document.getElementById('lk-promo-discount-box');
+  if (p.discountText) {
+    dBox.classList.remove('hidden');
+    document.getElementById('lk-promo-discount-txt').textContent = p.discountText;
+  } else {
+    dBox.classList.add('hidden');
+  }
+
+  // Auto-open welcome popup once per campaign update
+  const dismissKey = 'lk_promo_dismissed_' + (p.updatedTs || 1);
+  let dismissed = false;
+  try { dismissed = sessionStorage.getItem(dismissKey) === '1'; } catch (e) {}
+  if (p.showPopup !== false && !dismissed && modal) {
+    modal.classList.remove('hidden');
+  }
+}
+
+function openPromoModal() {
+  const modal = document.getElementById('lk-promo-modal');
+  if (modal) modal.classList.remove('hidden');
+}
+
+function dismissPromoModal() {
+  const modal = document.getElementById('lk-promo-modal');
+  if (modal) modal.classList.add('hidden');
+  const p = sharedState.promoCampaign || {};
+  try { sessionStorage.setItem('lk_promo_dismissed_' + (p.updatedTs || 1), '1'); } catch (e) {}
+}
+
+function claimPromoOffer() {
+  const p = sharedState.promoCampaign || {};
+  dismissPromoModal();
+  if (p.menuId) {
+    addToCart(p.menuId);
+    toggleModal('modal-cart', true);
+  }
+}
+
 function renderLive() {
   const el = document.getElementById('live-body'); if (!el) return;
   renderLinks();
@@ -2664,6 +3273,7 @@ function renderLive() {
       ${card(h('📦', 'መግዛት ያለባቸው ዕቃዎች', `<button onclick="switchTab('stock')" class="text-[11px] font-extrabold bg-luka-50 border border-slate-200 px-2.5 py-1 rounded-lg">ክምችት ↗️</button>`) + (Object.keys(sharedState.inventory || {}).length ? (low.length ? `<div class="space-y-1.5">${low.map(v => `<div class="flex justify-between bg-red-50 rounded-xl px-3 py-2 text-xs font-bold text-red-800"><span>🔴 ${escHtml(v.name)}</span><span>${fmtQ(invTotal(v))} / ${fmtQ(v.min)} ${v.unit}</span></div>`).join('')}</div>` : '<p class="text-sm font-bold text-emerald-700">🟢 ሁሉም ዕቃዎች በቂ ናቸው</p>') : '<p class="text-sm text-slate-500">ክምችት ገና አልተመዘገበም</p>'))}
       ${card(h('🔔', 'የቅርብ ጊዜ እንቅስቃሴ') + (feed.length ? `<div class="space-y-1.5 max-h-64 overflow-y-auto">${feed.map(a => `<div class="flex justify-between gap-2 text-xs rounded-xl px-3 py-2 ${a.seen ? 'bg-luka-50' : 'bg-amber-50 font-extrabold'}"><span>${escHtml(a.text)}</span><span class="text-[10px] text-slate-400 whitespace-nowrap">${a.time}</span></div>`).join('')}</div>` : '<p class="text-sm text-slate-500">ገና እንቅስቃሴ የለም</p>'))}
     </div>`;
+  const aiHost = document.getElementById('lk-ai-advisor'); if (aiHost) aiHost.innerHTML = renderAiAdvisorPanel();
   renderProfitSimulator();
 }
 
@@ -4135,6 +4745,7 @@ function submitRatingComment() {
 
 function renderAllViews() {
   document.getElementById('waiter-widget').classList.toggle('hidden', currentTab !== 'customer');
+  renderCustomerPromoOverlay();
   updateBadges();
   if (currentTab === 'customer') renderCustomerView();
   else if (currentTab === 'kitchen') renderStationKDS('kitchen');
